@@ -417,7 +417,7 @@ if (box && go) {
       return;
     }
     // финал: Павел поднимает руку и красиво щёлкает пальцами (видео), в миг щелчка всё, кроме загаданной вещи, рассыпается в пепел
-    backBtn.hidden = true;
+    backBtn.hidden = true; nextBtn.hidden = true; // запасная «Щёлкнуть пальцами» после щелчка не нужна
     stepEl.textContent = ''; sayEl.textContent = ''; subEl.textContent = '';
     pose('s1');
     const go2 = () => {
@@ -498,8 +498,38 @@ if (box && go) {
   });
   host.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fire(); } });
   againBtn.addEventListener('click', () => { reset(); useVariant(vi + 1); setStep(1); });
-  ends.querySelectorAll('a').forEach((a) => a.addEventListener('click', close)); // «Проверить дату» и «Смотреть дальше» ведут по фильму (js/main.js)
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  // «Дальше по сайту» (Павел, 29.11.2026): окно фокуса тает, а фильм под ним в это время плавно едет к форматам
+  // (саму прокрутку делает data-goto в js/new/main.js). Пока едет, колесо глушим: хвост инерции тачпада иначе обрывает плавную прокрутку.
+  const onBtn = document.getElementById('trickOn');
+  const quiet = (e) => e.preventDefault();
+  function leave() {
+    if (box.hidden || box.classList.contains('leaving')) return;
+    window.addEventListener('wheel', quiet, { passive: false, capture: true });
+    setTimeout(() => window.removeEventListener('wheel', quiet, { capture: true }), 1400);
+    box.classList.add('leaving');
+    setTimeout(() => { box.classList.remove('leaving'); close(); }, 480);
+  }
+  onBtn.addEventListener('click', leave);
+  // фокус показан — прокрутка вниз (колесо, свайп вверх, ↓) ведёт дальше по сайту так же, как кнопка
+  const atEnd = (t) => !side.contains(t) || side.scrollTop + side.clientHeight >= side.scrollHeight - 2;
+  const isDone = () => !box.hidden && box.classList.contains('done') && !box.classList.contains('leaving');
+  let wheelSum = 0, t0 = null;
+  box.addEventListener('wheel', (e) => {
+    if (!isDone() || !atEnd(e.target)) { wheelSum = 0; return; }
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+    wheelSum = dy > 0 ? wheelSum + dy : 0;
+    if (wheelSum > 80) { wheelSum = 0; onBtn.click(); }
+  }, { passive: true });
+  box.addEventListener('touchstart', (e) => { t0 = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+  box.addEventListener('touchmove', (e) => {
+    if (!t0 || !isDone() || !atEnd(e.target)) return;
+    const dx = e.touches[0].clientX - t0[0], dy = t0[1] - e.touches[0].clientY;
+    if (dy > 60 && dy > 1.5 * Math.abs(dx)) { t0 = null; onBtn.click(); }
+  }, { passive: true });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') close();
+    else if ((e.key === 'ArrowDown' || e.key === 'PageDown') && isDone()) { e.preventDefault(); onBtn.click(); }
+  });
   // пока фокус открыт, фильм под ним стоит
   const side = box.querySelector('.trick-side');
   const hold = (e) => { if (!side.contains(e.target) || side.scrollHeight <= side.clientHeight + 1) e.preventDefault(); };

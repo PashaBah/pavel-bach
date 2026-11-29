@@ -401,8 +401,8 @@
       <i class="trick-bar" id="trickBar" aria-hidden="true"></i>
       <p class="trick-btns"><button class="btn ghost back" type="button" id="trickBack" hidden></button><button class="btn ghost" type="button" id="trickNext"></button></p>
       <p class="trick-btns" id="trickEnds" hidden>
-        <a class="btn" href="#booking" data-jump="booking"><span lang="en">Check availability</span><span lang="ru">Проверить дату</span></a>
-        <a class="btn ghost" href="#formats" data-goto="formats" data-at="0.1"><span lang="en">Keep watching</span><span lang="ru">Смотреть дальше</span></a>
+        <!-- после фокуса — дальше по сайту (кнопкой или просто прокруткой вниз); «Проверить дату» тут убрана: она всегда есть сверху (Павел, 29.11.2026) -->
+        <a class="btn" href="#formats" id="trickOn" data-goto="formats" data-at="0.2"><span lang="en">Back to the site</span><span lang="ru">Дальше по сайту</span></a>
         <button class="btn ghost" type="button" id="trickAgain"><span lang="en">Once more</span><span lang="ru">Ещё раз</span></button>
       </p>
     </div>
