@@ -713,9 +713,14 @@ document.querySelectorAll('.scr').forEach((b) => {
     t.appendChild(v);
     screensLive.push(v);
   } else if (b.dataset.yt) {
+    // заставка YouTube без чёрных полей: горизонтальный ролик — 16:9 (hq720), вертикальный шортс — в его пропорции (oardefault);
+    // если такой нет — обычная hqdefault
     const img = new Image();
     img.alt = '';
-    img.dataset.lz2 = `https://i.ytimg.com/vi/${b.dataset.yt}/hqdefault.jpg`;
+    const yt = (k) => `https://i.ytimg.com/vi/${b.dataset.yt}/${k}.jpg`;
+    img.dataset.lz2 = yt('wide' in b.dataset ? 'hq720' : b.dataset.thumb === 'tall' ? 'oardefault' : 'hqdefault');
+    img.onerror = () => { img.onerror = null; img.src = yt('hqdefault'); };
+    if (b.dataset.oy) img.style.objectPosition = `50% ${b.dataset.oy}`;
     t.appendChild(img);
   }
   tubes.appendChild(t);
