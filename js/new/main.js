@@ -17,11 +17,9 @@ const SCENES = [
   { id: 'wine',    len: 3.4, base: '05:01:00.000', span: 160, name: { en: 'Your date', ru: 'Ваша дата' },     loc: { en: 'Last call',        ru: 'Последний тост' }, rail: false },
   { id: 'booking', len: 2.2, base: '05:01:11.000', span: 60,  name: { en: 'Your date',       ru: 'Ваша дата' },         loc: { en: 'After the show',   ru: 'После шоу' } },
 ];
-// «Фокус сквозь экран» — фокус с вещами (js/new/trick.js), сцена между обложкой и форматами. С 29.11.2026 — для всех (Павел утвердил).
-// Фокус с родинкой пока только по ссылке с ?trick (или data-trick="on" у <html>: build/build.mjs, config.json → trick).
+// «Фокус сквозь экран» (фокус с вещами, js/new/trick.js) убран 01.12.2026: Павел — «плоховато выглядит»; после регалий снова сразу форматы.
+// Сцена, кадр и окно фокуса лежат в истории git (v66). Фокус с родинкой — по-прежнему только по ссылке с ?trick (или data-trick="on" у <html>).
 const MOLE = /[?&]trick\b/.test(location.search) || document.documentElement.dataset.trick === 'on';
-SCENES.splice(SCENES.findIndex((s) => s.id === 'formats'), 0, { id: 'trick', len: 1.7, base: '03:33:04.000', span: 20, name: { en: 'Through the screen', ru: 'Фокус сквозь экран' }, loc: { en: 'Interactive', ru: 'Интерактив' } });
-{ const f = document.querySelector('.shot[data-scenes="formats"]'); if (f) f.dataset.tr = 'wash'; } // блик с зуба ведёт в фокус, форматы проявляются из него
 if (!MOLE) document.querySelectorAll('#mole, #moleGoWrap').forEach((el) => el.remove());
 
 const FADE = 0.16;   // ширина появления/ухода текста, в высотах экрана

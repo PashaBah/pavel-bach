@@ -41,13 +41,7 @@
   </div>
 
 
-  <!-- «Фокус сквозь экран»: в кадре фильма — Павел на троне в VIP-зоне зовёт на фокус (Павел: «стол сразу показывать не надо»; «обрезанная фигура — не эстетично»).
-       Сам фокус идёт в окне #trick (там страница не листается). Логика и раскладки — js/new/trick.js. Пока сцена не утверждена, она есть только по ссылке с ?trick. -->
-  <div class="shot phonk trickshot" data-scenes="trick" data-tr="flash" data-cx="48.06%" data-cy="48.6%">
-    <div class="tinvite" aria-hidden="true"><img src="media/trick_invite.jpg" srcset="media/trick_invite_m.jpg 540w, media/trick_invite.jpg 900w" sizes="(max-aspect-ratio: 3/4) 100vw, 50vh" width="900" height="1600" alt="" loading="lazy" decoding="async"></div>
-  </div>
-
-  <div class="shot trip" data-scenes="formats" data-tr="wash" data-fade="0.32" data-cx="48.06%" data-cy="48.6%">
+  <div class="shot trip" data-scenes="formats" data-tr="flash" data-cx="48.06%" data-cy="48.6%">
     <div class="panels">
       <a class="panel" href="#card" data-goto="card" data-at="0.3" data-video="media/card.mp4" data-video-t="media/pv_card.mp4" style="--i:0;--ox:58%">
         <span class="pnum">01</span>
@@ -207,11 +201,11 @@
        --dx, --dy — с какой стороны от оси полёта висит надпись (доли экрана); у логотипов --h и --ar — высота и пропорции, как в прежней сцене «фит.» -->
   <section class="creds" id="creds" aria-label="Credits" data-ru-aria-label="Регалии">
     <ul class="creds-list">
-      <li class="cred" style="--dx:0.02;--dy:-0.07"><small><span lang="en">Title</span><span lang="ru">Титул</span></small><b><span lang="en">National Champion</span><span lang="ru">Чемпион России</span></b><em><span lang="en">in the art of illusion</span><span lang="ru">по иллюзионному искусству</span></em></li>
+      <li class="cred" style="--dx:0.02;--dy:-0.07"><small><span lang="en">Title</span><span lang="ru">Титул</span></small><b><span lang="en">National Magic Champion</span><span lang="ru">Чемпион России</span></b><em><span lang="ru">по иллюзионному искусству</span></em></li>
       <li class="cred" style="--dx:-0.03;--dy:0.08"><small><span lang="en">His own tour</span><span lang="ru">Собственный тур</span></small><b><span lang="en">10 European Cities</span><span lang="ru">10 городов Европы</span></b><em>Stand-up Magic Show Tour · sold out</em></li>
       <li class="cred" style="--dx:0.03;--dy:-0.08"><small><span lang="en">On the road</span><span lang="ru">География</span></small><b><span lang="en">12 Countries</span><span lang="ru">12 стран</span></b><em><span lang="en">and counting</span><span lang="ru">и это не предел</span></em></li>
       <li class="cred" style="--dx:-0.03;--dy:0.09"><small><span lang="en">Awards</span><span lang="ru">Премия</span></small><b>Wedding Awards</b><em><span lang="en">finalist 2021 &amp; 2022 · Best Artist / Show</span><span lang="ru">финалист 2021 и 2022 · «Лучший артист / шоу»</span></em></li>
-      <li class="cred" style="--dx:0.03;--dy:-0.12"><small><span lang="en">Television</span><span lang="ru">Телевидение</span></small><b><span lang="en">TV Projects</span><span lang="ru">ТВ-проекты</span></b><em><span lang="en">in Russia and the USA</span><span lang="ru">в России и США</span></em></li>
+      <li class="cred" style="--dx:0.03;--dy:-0.12"><small><span lang="en">Television</span><span lang="ru">Телевидение</span></small><b><span lang="en">5 TV Projects</span><span lang="ru">5 ТВ-проектов</span></b></li>
       <li class="cred agt" style="--dx:0;--dy:0.14"><small><span lang="en">US television</span><span lang="ru">Телевидение США</span></small><b>America's Got Talent<i class="b2">Magic Consultant</i></b></li>
       <li class="cred wall" style="--dx:0;--dy:0" data-win="1.55"><small><span lang="en">Performed for</span><span lang="ru">Выступал для брендов</span></small>
         <ul class="wall-grid">
@@ -230,15 +224,6 @@
     </ul>
   </section>
 
-
-  <!-- ВАШ ХОД: фокус через экран -->
-  <section class="chapter left trick-head" id="trickHead" data-scene="trick" data-in="0.1" data-out="0.9">
-    <p class="tag"><span lang="en">Through the Screen</span><span lang="ru">Фокус сквозь экран</span></p>
-    <h2><span lang="en">Pavel will guess what you are about to do</span><span lang="ru">Павел угадает, что вы сделаете</span></h2>
-    <p class="body"><span lang="en">On the table: the things guests hide first when Pavel walks in. You choose with your eyes only. It takes a minute</span><span lang="ru">На столе — вещи, которые гости прячут первыми, когда в зал входит Павел. Выбирать будете только взглядом. Займёт минуту</span></p>
-    <p class="trick-go"><button class="btn" type="button" id="trickGo"><span lang="en">Try the trick</span><span lang="ru">Попробовать фокус</span></button></p>
-    <p class="tap-hint"><span lang="en">or keep scrolling to the formats</span><span lang="ru">или листайте дальше, к форматам</span></p>
-  </section>
 
   <!-- ТРИ ФОРМАТА: заголовок над тремя панелями -->
   <section class="chapter center formats-head" data-scene="formats" data-in="0.04" data-out="0.6">
@@ -297,10 +282,10 @@
     <p class="tag"><span lang="en">Credits</span><span lang="ru">Послужной список</span></p>
     <ul class="credits">
       <li><b>America's Got Talent</b><span lang="en">magic consultant on the show</span><span lang="ru">консультант шоу по иллюзии</span></li>
-      <li><b><span lang="en">National Champion</span><span lang="ru">Чемпион России</span></b><span lang="en">in the art of illusion</span><span lang="ru">по иллюзионному искусству</span></li>
+      <li><b><span lang="en">National Magic Champion</span><span lang="ru">Чемпион России</span></b><span lang="en">in the art of illusion</span><span lang="ru">по иллюзионному искусству</span></li>
       <li><b>Stand-up Magic Show Tour</b><span lang="en">his own tour: 10 European cities, sold out</span><span lang="ru">собственный тур: 10 городов Европы, sold out</span></li>
       <li><b>Wedding Awards</b><span lang="en">finalist 2021 and 2022, Best Artist / Show</span><span lang="ru">финалист 2021 и 2022, «Лучший артист / шоу»</span></li>
-      <li><b><span lang="en">Television</span><span lang="ru">Телевидение</span></b><span lang="en">TV projects in Russia and the USA</span><span lang="ru">телепроекты в России и США</span></li>
+      <li><b><span lang="en">Television</span><span lang="ru">Телевидение</span></b><span lang="en">5 TV projects</span><span lang="ru">5 телепроектов</span></li>
       <li><b><span lang="en">Clients</span><span lang="ru">Клиенты</span></b><span>Dior · Cartier · Mercedes-Benz · Bulgari · The Ritz-Carlton<br>Nike · Coca-Cola · Motorola · Xiaomi · Raiffeisen</span></li>
     </ul>
   </section>
@@ -387,30 +372,6 @@
     <button class="modal-close" id="tvClose" type="button" aria-label="Close">×</button>
     <p class="eyebrow" id="tvTitle"></p>
     <div class="modal-screen" id="modalScreen"></div>
-  </div>
-</div>
-
-<!-- «Ваш ход»: фокус через экран, окно поверх фильма. Логика и раскладка — js/trick.js -->
-<div class="trick" id="trick" hidden>
-  <div class="trick-in" role="dialog" aria-modal="true" aria-labelledby="trickSay">
-    <button class="modal-close" id="trickClose" type="button" aria-label="Close" data-ru-aria-label="Закрыть">×</button>
-    <div class="trick-side">
-      <p class="trick-step" id="trickStep"></p>
-      <p class="trick-say" id="trickSay" aria-live="polite"></p>
-      <p class="trick-sub" id="trickSub"></p>
-      <i class="trick-bar" id="trickBar" aria-hidden="true"></i>
-      <p class="trick-btns"><button class="btn ghost back" type="button" id="trickBack" hidden></button><button class="btn ghost" type="button" id="trickNext"></button></p>
-      <p class="trick-btns" id="trickEnds" hidden>
-        <!-- после фокуса — дальше по сайту (кнопкой или просто прокруткой вниз); «Проверить дату» тут убрана: она всегда есть сверху (Павел, 29.11.2026) -->
-        <a class="btn" href="#formats" id="trickOn" data-goto="formats" data-at="0.2"><span lang="en">Back to the site</span><span lang="ru">Дальше по сайту</span></a>
-        <button class="btn ghost" type="button" id="trickAgain"><span lang="en">Once more</span><span lang="ru">Ещё раз</span></button>
-      </p>
-    </div>
-    <div class="trick-table">
-      <div class="tboard" id="trickBoard"></div>
-    </div>
-    <!-- ведущий: сцена целиком (VIP-зона, трон, люстра) справа от стола; позы сменяются наплывом, щелчок — видео; на телефоне — окно справа от текста -->
-    <div class="trick-host" id="trickHost" aria-hidden="true"><i class="pl"></i><i class="pl"></i><video class="snapv" muted playsinline preload="none" disablepictureinpicture></video></div>
   </div>
 </div>
 
