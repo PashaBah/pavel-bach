@@ -223,7 +223,11 @@ const LOOK = 3.2, BG_AFTER = performance.now() + 3000;
 // 30-я редакция: дальние сцены докачиваются в фоне, только когда человек начал листать фильм. Кто открыл и смотрит первый экран
 // (или закрыл страницу), не качает весь фильм — это бережёт мобильный трафик и не занимает телефон в первые секунды.
 let bgOk = false;
-window.addEventListener('scroll', () => { bgOk = true; }, { once: true, passive: true });
+// 03.12.2026: подсказка на первом экране (peek) сама чуть проматывает страницу — это не человек. Раньше её прокрутка включала фоновую
+// закачку всего фильма (≈10 МБ) у каждого, кто просто смотрит первый экран. Теперь своя прокрутка сайта не считается (autoUntil).
+let autoUntil = 0, peeking = false; // peeking — подсказка сейчас листает сама (не зависит от того, как часто идут кадры)
+const firstScroll = () => { if (peeking || performance.now() < autoUntil) return; bgOk = true; window.removeEventListener('scroll', firstScroll); };
+window.addEventListener('scroll', firstScroll, { passive: true });
 let fetching = 0;
 const inUse = (src) => shots.some((sh) => sh.src === src && (sh.video || (cur > sh.from - 2 && cur < sh.to + 2))) || panels.some((q) => q.src === src && q.v);
 function upgradeOne() { // всё лёгкое скачано и сеть свободна: дальняя сцена получает полное качество (подмена — пока её нет в кадре)
@@ -554,8 +558,11 @@ function stock() { // что держать наготове: ролики и к
   let busy = inFlight.size > 0 || fetching > 0;
   if (!busy) for (const src in clips) { const st = clips[src].state; if (st === 'idle' || st === 'loading' || st === 'wait') { busy = true; break; } }
   const idle = !busy && !SAVE && bgOk && performance.now() > BG_AFTER;
-  if (!mapAsked && (idle || cur > SCENES[byId.tv].start - 3)) { // за три экрана до телевизоров (или когда сеть свободна): превью в экранах, логотипы клиентов, карта мира
-    mapAsked = true; askMap();
+  // карта мира — только когда до неё два с половиной экрана: её вставка в страницу — заметная работа для телефона,
+  // и раньше она запускалась «когда сеть свободна», то есть посреди прокрутки обложки или карт (рывок до секунды и больше)
+  if (!geoAsked && cur > SCENES[byId.geo].start - 2.5) { geoAsked = true; askMap(); }
+  if (!mapAsked && (idle || cur > SCENES[byId.tv].start - 3)) { // за три экрана до телевизоров (или когда сеть свободна): превью в экранах, логотипы клиентов
+    mapAsked = true;
     document.querySelectorAll('img[data-lz]').forEach((im) => { im.src = V(im.dataset.lz); });
     document.querySelectorAll('img[data-same-as-cover]').forEach((im) => { const c = $('.chapter.cover .ice-logo'); if (c && c.currentSrc) im.src = c.currentSrc; }); // финальная надпись — та же картинка, что на обложке (уже скачана)
     document.querySelectorAll('img[data-lz2]').forEach((im) => { im.src = im.dataset.lz2; });
@@ -577,7 +584,15 @@ function stock() { // что держать наготове: ролики и к
     const clipOk = !sh.src || !slow || clips[sh.src].state === 'ready' || clips[sh.src].state === 'failed'; // медленная сеть: сначала ролик сцены, потом её большие картинки
     if ((d < 2 && clipOk) || idle) {
       if (sh.imgSrc && !sh.img) { sh.img = new Image(); sh.img.alt = ''; sh.img.onload = () => sh.el.prepend(sh.img); sh.img.src = V(sh.imgSrc); }
-      if (!sh.lazyDone) { sh.lazyDone = true; sh.el.querySelectorAll('img[data-src]').forEach((im) => { im.src = V(im.dataset.src); }); }
+      if (!sh.lazyDone) {
+        sh.lazyDone = true;
+        sh.el.querySelectorAll('img[data-src]').forEach((im) => {
+          im.src = V(im.dataset.src);
+          // 03.12.2026: картинку распаковываем сразу (вне главного потока), а мягкий край снимка глаза для холста готовим заранее.
+          // Раньше и то и другое происходило в первом кадре влёта в карту — рывок на полсекунды на телефоне
+          if (im.decode) im.decode().then(() => prepDive(sh)).catch(() => {});
+        });
+      }
     }
   }
 }
@@ -713,13 +728,12 @@ document.querySelectorAll('.scr').forEach((b) => {
     t.appendChild(v);
     screensLive.push(v);
   } else if (b.dataset.yt) {
-    // заставка YouTube без чёрных полей: горизонтальный ролик — 16:9 (hq720), вертикальный шортс — в его пропорции (oardefault);
-    // если такой нет — обычная hqdefault
+    // заставка YouTube — лёгкая hqdefault (480×360, 10–20 КБ). 03.12.2026: oardefault у шортсов весила 230–285 КБ на экранчик в 150 точек.
+    // У шортсов hqdefault уже заполнена кадром целиком; у горизонтальных роликов в ней чёрные полосы сверху и снизу — их срезаем увеличением
     const img = new Image();
     img.alt = '';
-    const yt = (k) => `https://i.ytimg.com/vi/${b.dataset.yt}/${k}.jpg`;
-    img.dataset.lz2 = yt('wide' in b.dataset ? 'hq720' : b.dataset.thumb === 'tall' ? 'oardefault' : 'hqdefault');
-    img.onerror = () => { img.onerror = null; img.src = yt('hqdefault'); };
+    img.dataset.lz2 = `https://i.ytimg.com/vi/${b.dataset.yt}/hqdefault.jpg`;
+    if ('wide' in b.dataset) img.style.transform = 'scale(1.34)';
     if (b.dataset.oy) img.style.objectPosition = `50% ${b.dataset.oy}`;
     t.appendChild(img);
   }
@@ -729,7 +743,7 @@ const tvShot = shots.find((sh) => sh.id === 'tv');
 // география: маршрут рисуется по мере прокрутки, по нему летит самолёт, города загораются, когда он до них долетел
 const geoShot = shots.find((sh) => sh.id === 'geo');
 const geo = { path: null, plane: null, len: 0, cities: [], q: -1 };
-let mapAsked = false; // карта мира и логотипы клиентов нужны только к своим сценам: первый экран их не ждёт (см. later() в stock)
+let mapAsked = false, geoAsked = false; // карта мира и логотипы клиентов нужны только к своим сценам: первый экран их не ждёт (см. stock)
 const askMap = () => fetch(V('media/map.svg')).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status)))).then((svg) => {
   const box = $('#geoMap');
   box.innerHTML = svg;
@@ -741,9 +755,14 @@ const askMap = () => fetch(V('media/map.svg')).then((r) => (r.ok ? r.text() : Pr
     tap.innerHTML = '<circle r="10"/><circle class="r2" r="10"/>';
     geo.path.ownerSVGElement.insertBefore(tap, geo.plane);
   }
-  const N = 500, pts = [];
-  for (let k = 0; k <= N; k++) pts.push(geo.path.getPointAtLength(geo.len * k / N));
-  geo.cities = [...box.querySelectorAll('.city')].map((g) => { // на какой доле маршрута стоит город
+  // на какой доле маршрута стоит город: посчитано заранее и лежит в map.svg (data-t). 03.12.2026: раньше считалось здесь — 500 точек
+  // маршрута через getPointAtLength, 0,16 с на компьютере и до секунды на телефоне. Если data-t нет (карту пересобрали) — считаем грубо, по 120 точкам
+  const cityEls = [...box.querySelectorAll('.city')];
+  let pts = null;
+  const N = 120;
+  geo.cities = cityEls.map((g) => {
+    if (g.dataset.t) return { g, t: +g.dataset.t };
+    if (!pts) { pts = []; for (let k = 0; k <= N; k++) pts.push(geo.path.getPointAtLength(geo.len * k / N)); }
     const c = g.querySelector('circle'), x = +c.getAttribute('cx'), y = +c.getAttribute('cy');
     let best = 0, bd = Infinity;
     pts.forEach((pt, k) => { const d = (pt.x - x) ** 2 + (pt.y - y) ** 2; if (d < bd) { bd = d; best = k; } });
@@ -1156,6 +1175,15 @@ function feather(img) { // макро-снимок с мягким круглы�
   x.fillStyle = g; x.fillRect(0, 0, n, n);
   return c;
 }
+function prepDive(sh) { // мягкие края макро-снимков — в свободную минуту, пока до влёта ещё далеко
+  if (!sh.dive) return;
+  const later = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+  sh.dive.layers.forEach((L, k) => {
+    if (k === 0 || L.src || L.prep || !L.img.complete || !L.img.naturalWidth) return;
+    L.prep = true;
+    later(() => { if (!L.src) L.src = feather(L.img); }, { timeout: 3000 });
+  });
+}
 function rrect(ctx, x, y, w, h, r) { // прямоугольник со скруглёнными углами
   ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
@@ -1299,13 +1327,15 @@ function peek() { // один раз за визит: чуть промотат�
   try { if (sessionStorage.getItem('pb_peek')) return; sessionStorage.setItem('pb_peek', '1'); } catch (e) { /* без памяти — просто покажем */ }
   const t0 = performance.now(), top = 0.2 * SH, UP = 800, DOWN = 950;
   let set = 0;
+  peeking = true;
   const run = (t) => {
-    if (touched || Math.abs(window.scrollY - set) > 6) return; // человек начал листать сам (в том числе полосой прокрутки) — не мешаем
+    if (touched || Math.abs(window.scrollY - set) > 6) { peeking = false; return; } // человек начал листать сам (в том числе полосой прокрутки) — не мешаем
+    autoUntil = performance.now() + 300; // эта прокрутка — наша, фоновую закачку фильма она не включает
     const d = t - t0;
     const q = d < UP ? inOut(d / UP) : 1 - inOut((d - UP) / DOWN);
     set = Math.round(Math.max(0, q) * top);
     window.scrollTo(0, set);
-    if (d < UP + DOWN) requestAnimationFrame(run); else window.scrollTo(0, 0);
+    if (d < UP + DOWN) requestAnimationFrame(run); else { window.scrollTo(0, 0); setTimeout(() => { peeking = false; }, 500); }
   };
   requestAnimationFrame(run);
 }
@@ -1657,6 +1687,9 @@ const hiLogo = (force) => setTimeout(() => {
   (hi.decode ? hi.decode() : Promise.resolve()).then(() => { im.removeAttribute('srcset'); im.src = hi.src; }).catch(() => { /* остаётся лёгкий */ });
 }, coarse ? 0 : 800);
 if (!SAVE) {
-  if (coarse) window.addEventListener('scroll', () => hiLogo(), { once: true, passive: true });
+  if (coarse) { // своя прокрутка подсказки (peek) не считается — как и для фоновой закачки фильма (autoUntil)
+    const hiOnScroll = () => { if (peeking || performance.now() < autoUntil) return; window.removeEventListener('scroll', hiOnScroll); hiLogo(); };
+    window.addEventListener('scroll', hiOnScroll, { passive: true });
+  }
   else window.addEventListener('load', () => hiLogo(), { once: true });
 }
