@@ -1693,3 +1693,69 @@ if (!SAVE) {
   }
   else window.addEventListener('load', () => hiLogo(), { once: true });
 }
+
+// ── блик на надписи PAVEL BACH (на обложке и в финале) — на холсте ──
+// 03.12.2026: раньше это была CSS-маска с картинкой (ice_mask.webp) и бегущим градиентом. Chrome считал её главной картинкой первого экрана
+// (LCP), а включается блик после загрузки — Google видел первый экран за 5,5 с вместо ~1,3 с. Холст кандидатом LCP не бывает.
+// Рисунок и ход — как у прежней CSS-анимации: полоса под 105°, фон шириной 260 %, позиция 130 % → −30 % за первые 45 % цикла 4,2 с
+// (ease-in-out), задержка 1,2 с с момента, когда блик стал виден. Блик виден, только когда виден холст (html.ld, обложка не в пролёте).
+{
+  const shines = [...document.querySelectorAll('canvas.ice-shine')].map((c) => ({ c, ctx: c.getContext('2d'), on: false, w: 0, h: 0, k: 1, t0: 0, drawn: false }));
+  if (shines.length && window.IntersectionObserver && window.ResizeObserver) {
+    const mask = new Image();
+    mask.decoding = 'async';
+    const bez = (x1, y1, x2, y2) => (x) => { // кривая Безье, как в CSS (cubic-bezier)
+      let t = x;
+      for (let i = 0; i < 8; i++) {
+        const e = 3 * x1 * t * (1 - t) ** 2 + 3 * x2 * t * t * (1 - t) + t ** 3 - x;
+        const d = 3 * x1 * (1 - t) ** 2 + 6 * (x2 - x1) * t * (1 - t) + 3 * (1 - x2) * t * t;
+        if (Math.abs(e) < 1e-5 || Math.abs(d) < 1e-6) break;
+        t = Math.min(1, Math.max(0, t - e / d));
+      }
+      return 3 * y1 * t * (1 - t) ** 2 + 3 * y2 * t * t * (1 - t) + t ** 3;
+    };
+    const easeIO = bez(0.42, 0, 0.58, 1);
+    const A = 105 * Math.PI / 180, DX = Math.sin(A), DY = -Math.cos(A); // направление градиента 105° (как в CSS: 0° — вверх, 90° — вправо)
+    let raf = 0;
+    const draw = (now) => {
+      let any = false;
+      for (const s of shines) {
+        if (!s.on || !s.w) continue;
+        any = true;
+        const ctx = s.ctx, W = s.w, H = s.h;
+        const el = (now - s.t0) / 1000 - 1.2, cyc = el < 0 ? -1 : (el % 4.2) / 4.2;
+        const forced = typeof window.__shinePos === 'number'; // для проверки: заморозить полосу в точке (доля background-position)
+        if (!mask.complete || !mask.naturalWidth || (!forced && (cyc < 0 || cyc >= 0.45))) { // между пробегами — пусто
+          if (s.drawn) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, s.c.width, s.c.height); s.drawn = false; }
+          continue;
+        }
+        const pos = forced ? window.__shinePos : 1.3 - 1.6 * easeIO(cyc / 0.45);
+        const bw = 2.6 * W, off = (W - bw) * pos;                    // левый край «фона» шириной 260 %
+        const L = Math.abs(bw * DX) + Math.abs(H * DY), cx = off + bw / 2, cy = H / 2;
+        const g = ctx.createLinearGradient(cx - DX * L / 2, cy - DY * L / 2, cx + DX * L / 2, cy + DY * L / 2);
+        g.addColorStop(0.42, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.95)'); g.addColorStop(0.58, 'rgba(200,230,255,0)');
+        ctx.setTransform(s.k, 0, 0, s.k, 0, 0);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.globalCompositeOperation = 'destination-in'; // полоса остаётся только на буквах
+        ctx.drawImage(mask, 0, 0, W, H);
+        s.drawn = true;
+      }
+      raf = any ? requestAnimationFrame(draw) : 0;
+    };
+    const find = (t) => shines.find((s) => s.c === t);
+    const ro = new ResizeObserver((es) => es.forEach((e) => {
+      const s = find(e.target), r = e.contentRect;
+      s.k = Math.min(2, window.devicePixelRatio || 1); s.w = r.width; s.h = r.height;
+      s.c.width = Math.max(1, Math.round(r.width * s.k)); s.c.height = Math.max(1, Math.round(r.height * s.k)); s.drawn = false;
+    }));
+    const io = new IntersectionObserver((es) => es.forEach((e) => {
+      const s = find(e.target), on = e.isIntersecting;
+      if (on && !s.on) { s.t0 = performance.now(); if (!mask.src) mask.src = V('media/ice_mask.webp'); } // как CSS-анимация: заново с каждым появлением
+      s.on = on;
+      if (on && !raf) raf = requestAnimationFrame(draw);
+    }));
+    shines.forEach((s) => { ro.observe(s.c); io.observe(s.c); });
+  }
+}

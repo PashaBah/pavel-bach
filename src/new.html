@@ -186,7 +186,7 @@
         <img class="ice-logo" data-late-src="media/ice_logo.webp" data-late-srcset="media/ice_logo_m.webp 700w, media/ice_logo.webp 1100w" sizes="(max-width: 760px) 340px, 1040px" width="1100" height="404" alt="">
         <!-- надпись начинает качаться, когда главная картинка первого экрана (LCP) уже пришла: на медленной сети они больше не делят канал; появляется со своей анимацией -->
         <script>(function(){var l=document.querySelector('.chapter.cover .ice-logo'),h=document.querySelector('.shot .hero img'),d=0;function go(){if(d)return;d=1;if(!l.getAttribute('src')){l.srcset=l.getAttribute('data-late-srcset');l.src=l.getAttribute('data-late-src')}(l.decode?l.decode():Promise.resolve()).catch(function(){}).then(function(){l.parentNode.classList.add('in')})}if(!h||h.complete)go();else{h.addEventListener('load',go);h.addEventListener('error',go);setTimeout(go,3000)}})()</script>
-        <i class="ice-shine"></i>
+        <canvas class="ice-shine" aria-hidden="true"></canvas>
         <i class="glint" style="--gx:14%;--gy:38%;--gd:0s"></i>
         <i class="glint" style="--gx:37%;--gy:62%;--gd:.9s"></i>
         <i class="glint" style="--gx:58%;--gy:30%;--gd:1.7s"></i>
@@ -319,7 +319,7 @@
   <section class="chapter center booking" id="booking" data-scene="booking" data-in="0.04" data-out="2">
     <div class="ice small" aria-hidden="true">
       <img class="ice-logo" data-same-as-cover width="1100" height="404" alt="">
-      <i class="ice-shine"></i>
+      <canvas class="ice-shine" aria-hidden="true"></canvas>
       <i class="glint" style="--gx:20%;--gy:40%;--gd:.4s"></i>
       <i class="glint big" style="--gx:62%;--gy:46%;--gd:1.9s"></i>
     </div>
