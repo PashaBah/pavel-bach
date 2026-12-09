@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Статистика · pavelbach.com</title>
+<link rel="icon" href="../favicon.svg">
+<!-- Админка своей статистики (09.12.2026). Данные — functions/api/stats.js (база Cloudflare D1, пароль ADMIN_KEY в настройках Cloudflare).
+     Пароль хранится только в этом браузере (localStorage), на сервер уходит в заголовке x-key. -->
+<style>
+:root { --bg: #0c0709; --card: #160d11; --line: #2a1a21; --fg: #f4ece8; --dim: #a8969b; --pink: #ff4f6d; --gold: #e9c17a; --green: #45d483; --blue: #6fb7ff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+body { padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); }
+.wrap { max-width: 1100px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0; letter-spacing: .01em; }
+h1 small { color: var(--dim); font-weight: 400; font-size: 14px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .16em; color: var(--pink); margin: 0 0 12px; font-weight: 600; }
+.top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { background: none; border: 0; color: var(--dim); padding: 8px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+.seg button.on { background: var(--pink); color: #fff; }
+.ctrl { display: flex; gap: 8px; flex-wrap: wrap; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(12, 1fr); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+.c12 { grid-column: span 12; } .c6 { grid-column: span 6; } .c4 { grid-column: span 4; } .c3 { grid-column: span 3; }
+@media (max-width: 860px) { .c6, .c4 { grid-column: span 12; } .c3 { grid-column: span 6; } }
+.kpi b { display: block; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kpi span { color: var(--dim); font-size: 13px; }
+.kpi i { font-style: normal; color: var(--dim); font-size: 12px; display: block; margin-top: 4px; }
+.bars { width: 100%; height: 200px; display: block; }
+.dates { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; margin-top: 4px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--dim); font-size: 12px; margin-top: 8px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+.rows { display: grid; gap: 7px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 14px; }
+.row .bar { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: -3px; }
+.row .bar i { display: block; height: 100%; background: var(--c, var(--pink)); border-radius: 3px; }
+.row .k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .n { font-variant-numeric: tabular-nums; color: var(--fg); }
+.row .n small { color: var(--dim); margin-left: 6px; }
+.empty { color: var(--dim); font-size: 14px; }
+.sess { display: grid; gap: 8px; }
+.s { border-top: 1px solid var(--line); padding-top: 8px; font-size: 13.5px; }
+.s:first-child { border-top: 0; padding-top: 0; }
+.s .h { color: var(--dim); }
+.s .h b { color: var(--fg); font-weight: 600; }
+.s .acts { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 5px; }
+.tag { border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 12px; color: var(--fg); background: #1d1116; }
+.tag.hot { border-color: var(--pink); color: #fff; background: rgba(255, 79, 109, .18); }
+.tag.ok { border-color: var(--green); background: rgba(69, 212, 131, .14); }
+.login { max-width: 360px; margin: 14vh auto 0; }
+.login input { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; margin: 10px 0; }
+.login button, .btn { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--pink); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.btn.small { width: auto; padding: 8px 12px; font-size: 13px; background: none; border: 1px solid var(--line); color: var(--dim); }
+.msg { color: var(--dim); font-size: 14px; }
+.err { color: var(--pink); }
+.note { color: var(--dim); font-size: 12.5px; margin-top: 18px; }
+ol.setup { padding-left: 20px; } ol.setup li { margin: 6px 0; }
+code { background: #1d1116; padding: 1px 6px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="msg">Загружаю…</p></div>
+<script>
+(() => {
+  const app = document.getElementById('app');
+  const KEY = 'pb_admin_key';
+  const ls = { get: () => { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }, set: (v) => { try { localStorage.setItem(KEY, v); } catch (e) {} }, del: () => { try { localStorage.removeItem(KEY); } catch (e) {} } };
+  const st = { days: 30, lang: '' };
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
+  const pct = (a, b) => (b ? Math.round(100 * a / b) : 0);
+  let regions; try { regions = new Intl.DisplayNames(['ru'], { type: 'region' }); } catch (e) { regions = null; }
+  const flag = (cc) => (/^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : '🏳️');
+  const cname = (cc) => (!cc || cc === 'XX' || cc === 'T1' ? 'не определить' : (regions && regions.of(cc)) || cc);
+  const SCENES = [['cover', 'Обложка'], ['formats', 'Три формата'], ['card', 'Микромагия'], ['king', 'Влёт в карту короля'], ['stage', 'Шоу на сцене'],
+    ['incog', 'Инкогнито'], ['tv', 'Видеогалерея'], ['titles', 'Регалии (список)'], ['geo', 'Карта'], ['reviews', 'Отзывы'], ['wine', 'Тост'], ['booking', 'Форма заявки']];
+  const SCN = Object.fromEntries(SCENES);
+  const SRC = { direct: 'напрямую (ссылка, закладка)', instagram: 'Instagram', facebook: 'Facebook', google: 'Google', youtube: 'YouTube', chatgpt: 'ChatGPT', chatgpt_ads: 'реклама в ChatGPT',
+    telegram: 'Telegram', whatsapp: 'WhatsApp', bing: 'Bing', yandex: 'Яндекс', linkedin: 'LinkedIn', tiktok: 'TikTok' };
+  const DEV = { phone: 'телефон', desktop: 'компьютер', tablet: 'планшет' };
+  // ролики на сайте (код YouTube → название); новые ролики добавлять сюда
+  const VID = { TTIHqsplkxI: 'Промо (RU)', 'u_-wtHK0tXY': 'Промо (EN)', pYi3Igu8AEY: 'Разогрев «Пятницы»', '4LQQsjNAnuU': 'Живые выступления',
+    '0x03efYslco': 'Микромагия (RU)', OYS7VGTzuhA: 'Микромагия (EN)', '4EIKEGrkC4o': 'Шоу на сцене (RU)', KnucqaUPHE0: 'Шоу на сцене (EN)',
+    VkF0sFzCOm8: 'Бэкстейдж AGT', '9mxUTvzCMNU': 'Meet Pavel (обо мне)', BwsTNlRKyL0: 'Реакции гостей' };
+  const vname = (id) => VID[id] || id || '—';
+  const WHERE = { top: 'в шапке', bottom: 'внизу экрана' };
+  const whereName = (w) => WHERE[w] || (SCN[w] ? `сцена «${SCN[w]}»` : w || '');
+
+  function login(err) {
+    app.innerHTML = `<div class="login"><h1>Статистика сайта</h1><p class="msg">pavelbach.com — введите пароль админки</p>
+      <form id="f"><input id="k" type="password" autocomplete="current-password" placeholder="Пароль" required>
+      <button type="submit">Войти</button></form>${err ? `<p class="err">${esc(err)}</p>` : ''}</div>`;
+    document.getElementById('f').addEventListener('submit', (e) => { e.preventDefault(); ls.set(document.getElementById('k').value); load(); });
+  }
+  function setup(d) {
+    app.innerHTML = `<div class="login" style="max-width:560px"><h1>Статистика ещё не подключена</h1>
+      <p class="msg">Сайт уже умеет считать, но в Cloudflare не хватает ${!d.db ? 'базы для статистики' : ''}${!d.db && !d.key ? ' и ' : ''}${!d.key ? 'пароля админки' : ''}. Один раз:</p>
+      <ol class="setup msg">
+      ${!d.db ? '<li>Cloudflare → <b>Storage &amp; Databases → D1</b> → <b>Create database</b>, имя <code>pb_stats</code>.</li><li>Workers &amp; Pages → проект сайта → <b>Settings → Bindings → Add → D1 database</b>: имя переменной <code>STATS</code>, база <code>pb_stats</code>.</li>' : ''}
+      ${!d.key ? '<li>Там же <b>Settings → Variables and Secrets → Add</b>: тип <b>Secret</b>, имя <code>ADMIN_KEY</code>, значение — ваш пароль для этой страницы.</li>' : ''}
+      <li>Deployments → у последней выкладки <b>Retry deployment</b> (или любая новая выкладка).</li></ol></div>`;
+  }
+  async function load() {
+    const key = ls.get();
+    if (!key) return login();
+    app.innerHTML = '<p class="msg">Загружаю…</p>';
+    let r;
+    try { r = await fetch(`/api/stats?days=${st.days}${st.lang ? `&lang=${st.lang}` : ''}`, { headers: { 'x-key': key }, cache: 'no-store' }); }
+    catch (e) { app.innerHTML = '<p class="err">Нет связи с сайтом. Обновите страницу.</p>'; return; }
+    if (r.status === 401) { ls.del(); return login('Неверный пароль'); }
+    if (r.status === 503) return setup(await r.json());
+    if (!r.ok) { app.innerHTML = `<p class="err">Ошибка ${r.status}. Обновите страницу.</p>`; return; }
+    render(await r.json());
+  }
+
+  function bars(d) { // заходы по дням (столбики), заявки и сообщения (точки)
+    const days = [];
+    const end = new Date(d.to + 'T12:00:00Z');
+    for (let i = d.days - 1; i >= 0; i--) days.push(new Date(end - i * 864e5).toISOString().slice(0, 10));
+    const v = Object.fromEntries(d.byDay.map((x) => [x.day, x.n])), l = Object.fromEntries(d.leadsDay.map((x) => [x.day, x.n])), m = Object.fromEntries(d.msgDay.map((x) => [x.day, x.n]));
+    const max = Math.max(1, ...days.map((k) => v[k] || 0));
+    const W = 1000, H = 200, pad = 4, bw = (W - 10) / days.length;
+    let s = `<svg class="bars" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Заходы по дням">`;
+    for (const g of [0.5, 1]) s += `<line x1="0" x2="${W}" y1="${(H - pad) * (1 - g) + 4}" y2="${(H - pad) * (1 - g) + 4}" stroke="#2a1a21" stroke-width="1"/>`;
+    days.forEach((k, i) => {
+      const h = ((v[k] || 0) / max) * (H - pad - 30), x = 5 + i * bw; // сверху место под точки сообщений и заявок
+      s += `<rect x="${x + bw * 0.12}" y="${H - pad - h}" width="${bw * 0.76}" height="${Math.max(h, v[k] ? 2 : 0)}" rx="2" fill="#ff4f6d"><title>${k}: заходов ${v[k] || 0}, написали ${m[k] || 0}, заявок ${l[k] || 0}</title></rect>`;
+      if (m[k]) s += `<circle cx="${x + bw / 2}" cy="${H - pad - h - 8}" r="${Math.min(5, bw * 0.3)}" fill="#45d483"/>`;
+      if (l[k]) s += `<circle cx="${x + bw / 2}" cy="${H - pad - h - 20}" r="${Math.min(6, bw * 0.34)}" fill="#e9c17a"/>`;
+    });
+    const dd = (k) => `${k.slice(8)}.${k.slice(5, 7)}`; // подписи дат — текстом под графиком (в растянутом SVG они сплющивались)
+    return `${s}</svg><div class="dates"><span>${dd(days[0])}</span><span>${dd(days[Math.floor(days.length / 2)])}</span><span>${dd(days[days.length - 1])}</span></div><div class="legend"><span style="--c:#ff4f6d">заходы (наибольшее за день: ${fmt(max)})</span><span style="--c:#45d483">в этот день писали в WhatsApp/Telegram</span><span style="--c:#e9c17a">заявки с формы</span></div>`;
+  }
+  const list = (rows, total, name, color) => (rows.length ? `<div class="rows">${rows.map((r) => `<div class="row"><span class="k">${name(r)}</span><span class="n">${fmt(r.n)}<small>${pct(r.n, total)} %</small></span><span class="bar"><i style="width:${pct(r.n, rows[0].n)}%;--c:${color || 'var(--pink)'}"></i></span></div>`).join('')}</div>` : '<p class="empty">Пока нет данных</p>');
+
+  function render(d) {
+    const views = d.byDay.reduce((a, x) => a + x.n, 0);
+    const C = (name) => d.clicks.filter((c) => c.name === name);
+    const sumU = (rows) => rows.reduce((a, r) => a + r.u, 0);
+    const leads = sumU(C('lead')), msg = sumU(C('messenger')), vids = sumU(C('video')), forms = sumU(C('form_start'));
+    const scene = Object.fromEntries(d.scenes.map((x) => [x.a, x.n]));
+    const mmss = (s) => (s >= 60 ? `${Math.floor(s / 60)} мин ${s % 60} с` : `${s} с`);
+    const group = (name, title, label) => { const rows = C(name); return rows.length ? `<div class="card c6"><h2>${title}</h2>${list(rows.map((r) => ({ ...r, n: r.u })), 0, label).replace(/<small>0 %<\/small>/g, '')}</div>` : ''; };
+    // последние посещения: события, собранные по номеру посещения
+    const sess = new Map();
+    for (const e of d.recent) { if (!sess.has(e.sid)) sess.set(e.sid, []); sess.get(e.sid).push(e); }
+    const sessHtml = [...sess.values()].slice(0, 40).map((ev) => {
+      ev.sort((a, b) => a.id - b.id);
+      const f = ev[0], t = new Date(f.ts);
+      const sc = ev.filter((e) => e.name === 'scene').map((e) => e.a), lv = ev.filter((e) => e.name === 'leave').map((e) => +e.b || 0);
+      const ORDER = SCENES.map(([k]) => k), far = sc.reduce((m, k) => Math.max(m, ORDER.indexOf(k)), -1); // самая дальняя сцена по порядку фильма
+      const deepest = far >= 0 ? SCENES[far][1] : '';
+      const acts = ev.filter((e) => !['view', 'scene', 'leave'].includes(e.name)).map((e) => {
+        if (e.name === 'messenger') return `<span class="tag hot">написал в ${e.a === 'whatsapp' ? 'WhatsApp' : 'Telegram'}</span>`;
+        if (e.name === 'lead') return '<span class="tag ok">оставил заявку</span>';
+        if (e.name === 'lead_error') return `<span class="tag">заявка не ушла: ${esc(e.a)}</span>`;
+        if (e.name === 'video') return `<span class="tag">видео: ${esc(vname(e.a))}</span>`;
+        if (e.name === 'form_start') return '<span class="tag">начал заполнять форму</span>';
+        if (e.name === 'cta') return `<span class="tag">кнопка: ${esc((e.b || '').split(' · ')[1] || e.a)}</span>`;
+        if (e.name === 'menu') return `<span class="tag">меню: ${esc(SCN[e.a] || e.b || e.a)}</span>`;
+        if (e.name === 'lang') return `<span class="tag">сменил язык → ${esc(e.a.toUpperCase())}</span>`;
+        if (e.name === 'faq') return `<span class="tag">${e.a.startsWith('why:') ? '«Зачем это нужно?»' : `вопрос: ${esc(e.a)}`}</span>`;
+        if (e.name === 'geo') return '<span class="tag">играл с картой</span>';
+        return `<span class="tag">${esc(e.name)}</span>`;
+      });
+      const uniq = [...new Set(acts)];
+      return `<div class="s"><div class="h"><b>${t.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</b> · ${flag(f.country)} ${esc(cname(f.country))} · ${DEV[f.device] || esc(f.device)} · ${esc((f.lang || '').toUpperCase())} · ${esc(SRC[f.src] || f.src || '')}</div>
+        <div class="h">долистал до: <b>${esc(deepest || 'обложки')}</b>${lv.length ? ` · пробыл ${mmss(Math.max(...lv))}` : ''}</div>${uniq.length ? `<div class="acts">${uniq.join('')}</div>` : ''}</div>`;
+    }).join('');
+
+    app.innerHTML = `
+      <div class="top"><h1>Статистика pavelbach.com <small>${esc(d.from.split('-').reverse().join('.'))} — ${esc(d.to.split('-').reverse().join('.'))}</small></h1>
+        <div class="ctrl"><div class="seg" id="days">${[7, 30, 90, 365].map((n) => `<button data-d="${n}" class="${st.days === n ? 'on' : ''}">${n === 365 ? 'год' : `${n} дн.`}</button>`).join('')}</div>
+        <div class="seg" id="lang">${[['', 'все'], ['en', 'EN'], ['ru', 'RU']].map(([k, t]) => `<button data-l="${k}" class="${st.lang === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <button class="btn small" id="out">Выйти</button></div></div>
+      <div class="grid">
+        <div class="card kpi c3"><b>${fmt(views)}</b><span>заходов на сайт</span></div>
+        <div class="card kpi c3"><b>${fmt(msg)}</b><span>написали в WhatsApp / Telegram</span><i>${pct(msg, views)} % от заходов</i></div>
+        <div class="card kpi c3"><b>${fmt(leads)}</b><span>заявок с формы</span><i>начали заполнять: ${fmt(forms)}</i></div>
+        <div class="card kpi c3"><b>${d.stay.n ? mmss(d.stay.median) : '—'}</b><span>обычно проводят на сайте</span><i>открыли видео: ${fmt(vids)}</i></div>
+        <div class="card c12"><h2>Заходы по дням</h2>${views ? bars(d) : '<p class="empty">Пока нет данных. Счётчик пишет с момента подключения базы.</p>'}</div>
+        <div class="card c6"><h2>До какой сцены долистали</h2>${views ? `<div class="rows">${SCENES.filter(([k]) => k !== 'king').map(([k, t]) => { const n = k === 'cover' ? views : scene[k] || 0; return `<div class="row"><span class="k">${t}</span><span class="n">${fmt(n)}<small>${pct(n, views)} %</small></span><span class="bar"><i style="width:${pct(n, views)}%;--c:var(--gold)"></i></span></div>`; }).join('')}</div>` : '<p class="empty">Пока нет данных</p>'}</div>
+        <div class="card c6"><h2>Откуда пришли</h2>${list(d.src, views, (r) => esc(SRC[r.k] || r.k || 'напрямую'), 'var(--blue)')}</div>
+        <div class="card c4"><h2>Страны</h2>${list(d.country, views, (r) => `${flag(r.k)} ${esc(cname(r.k))}`)}</div>
+        <div class="card c4"><h2>Устройства</h2>${list(d.device, views, (r) => esc(DEV[r.k] || r.k))}</div>
+        <div class="card c4"><h2>Язык сайта</h2>${list(d.langs, views, (r) => (r.k === 'ru' ? 'русский' : 'английский'))}</div>
+        ${group('messenger', 'Написали в мессенджер — откуда нажали', (r) => `${r.a === 'whatsapp' ? 'WhatsApp' : 'Telegram'}`)}
+        ${group('video', 'Какие видео открывают', (r) => esc(vname(r.a)))}
+        ${group('cta', 'Какие кнопки нажимают', (r) => esc((r.a.startsWith('jump:booking') ? '«Проверить дату» → форма' : r.a.startsWith('goto:') ? `переход к «${SCN[r.a.slice(5)] || r.a.slice(5)}»` : r.a)))}
+        ${group('menu', 'Меню: куда прыгают', (r) => esc(SCN[r.a] || r.a))}
+        ${group('faq', 'Вопросы и «Зачем это нужно?»', (r) => esc(r.a.startsWith('why:') ? `«Зачем это нужно?» — ${SCN[r.a.slice(4)] || r.a.slice(4)}` : r.a))}
+        ${group('lead_error', 'Заявка не отправилась (причина)', (r) => esc(r.a || '—'))}
+        <div class="card c12"><h2>Последние посещения</h2><div class="sess">${sessHtml || '<p class="empty">Пока нет посещений</p>'}</div></div>
+      </div>
+      <p class="note">Счётчик без cookies и без личных данных: IP не хранится, человек не узнаётся при следующем заходе — каждый заход считается отдельно (смена языка тоже). Роботы не считаются. Время — по Испании.</p>`;
+    app.querySelectorAll('#days button').forEach((b) => b.addEventListener('click', () => { st.days = +b.dataset.d; load(); }));
+    app.querySelectorAll('#lang button').forEach((b) => b.addEventListener('click', () => { st.lang = b.dataset.l; load(); }));
+    document.getElementById('out').addEventListener('click', () => { ls.del(); login(); });
+  }
+  load();
+})();
+</script>
+</body>
+</html>

@@ -168,12 +168,15 @@ PB.track = function track(name, data = {}) {
     oai('measure', 'custom', { type: 'custom' }, { custom_event_name: 'messenger_click' });
     an('messenger_click', { channel: data.channel });
   } else if (name === 'lead') { // только после ответа сервера «записано»; тот же id, что в карточке заявки (для склейки с серверной отправкой)
+    if (PB.stat) { PB.stat('lead'); }
     fb('track', 'Lead', {}, { eventID: data.id });
     oai('measure', 'lead_created', { type: 'customer_action' }, { event_id: data.id });
     an('lead_created', { lang: LANG });
   } else if (name === 'lead_error') {
+    if (PB.stat) PB.stat('lead_error', data.reason || '');
     an('lead_error', { reason: data.reason });
   } else if (name === 'video') {
+    if (PB.stat) PB.stat('video', data.id || '', data.title || ''); // код ролика и надпись кнопки (админка покажет название ролика)
     an('video_open', { id: String(data.id || '').slice(0, 60) });
   } else if (name === 'trick') { // фокус «Ваш ход»: открыли, начали, дошли до конца (какая карта открылась)
     an(`trick_${data.step}`, data.card ? { card: data.card, forced: String(!!data.forced) } : {});
@@ -186,6 +189,90 @@ document.addEventListener('click', (e) => {
 }, true);
 window.addEventListener('pb:video', (e) => PB.track('video', e.detail || {}));
 window.addEventListener('pb:trick', (e) => PB.track('trick', e.detail || {}));
+
+// ── 3б. своя статистика (09.12.2026): заходы по дням, откуда пришли, до какой сцены долистали, что нажимали, сколько пробыли ──
+// Уходит пачками на functions/api/ev.js (база Cloudflare D1), смотреть — pavelbach.com/admin/. Без cookies и без личных данных:
+// номер посещения случайный и живёт только в памяти этой страницы (на устройстве ничего не сохраняется), IP сервер не пишет.
+// Поэтому счётчик работает для всех, в том числе в ЕС без согласия, — как Plausible. Роботы и проверки (navigator.webdriver) не считаются.
+const STAT = CFG.stats || '';
+const SID = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const SRCN = (() => { // откуда пришли — коротко: метка рекламы, иначе сайт, с которого перешли
+  const u = (SRC.utm_source || '').toLowerCase();
+  if (u) return u.slice(0, 40);
+  if (SRC.oppref) return 'chatgpt_ads';
+  let h = '';
+  try { h = SRC.ref ? new URL(SRC.ref).hostname.replace(/^(www|m|l|lm)\./, '') : ''; } catch (e) { /* странный реферер */ }
+  if (!h) return 'direct';
+  const known = [[/instagram/, 'instagram'], [/facebook|fb\.com/, 'facebook'], [/google\./, 'google'], [/youtube|youtu\.be/, 'youtube'],
+    [/chatgpt|openai/, 'chatgpt'], [/t\.me|telegram/, 'telegram'], [/whatsapp|wa\.me/, 'whatsapp'], [/bing\./, 'bing'], [/yandex/, 'yandex'],
+    [/linkedin|lnkd/, 'linkedin'], [/tiktok/, 'tiktok']];
+  for (const [re, name] of known) if (re.test(h)) return name;
+  return h.slice(0, 40);
+})();
+const sq = [];
+function flushStat() {
+  if (!sq.length) return;
+  const body = JSON.stringify({ s: SID, l: LANG, src: SRCN, c: SRC.utm_campaign || '', e: sq.splice(0) });
+  try {
+    if (!(navigator.sendBeacon && navigator.sendBeacon(STAT, new Blob([body], { type: 'application/json' })))) {
+      fetch(STAT, { method: 'POST', body, keepalive: true, headers: { 'content-type': 'application/json' } }).catch(() => {});
+    }
+  } catch (e) { /* статистика не важнее сайта */ }
+}
+function stat(name, a = '', b = '') {
+  if (!STAT || navigator.webdriver) return;
+  sq.push([name, String(a).slice(0, 120), String(b).slice(0, 60)]);
+  if (sq.length >= 20) flushStat();
+}
+PB.stat = stat;
+if (STAT && !navigator.webdriver) {
+  setInterval(flushStat, 8000);
+  stat('view', location.pathname);
+  // до какой сцены долистали: js/new/main.js ставит <html data-scene="…"> при смене сцены
+  const seen = new Set(); let deepest = 'cover';
+  const onScene = () => { const s = html.dataset.scene; if (s && !seen.has(s)) { seen.add(s); deepest = s; stat('scene', s); } };
+  new MutationObserver(onScene).observe(html, { attributes: true, attributeFilter: ['data-scene'] });
+  onScene();
+  // сколько пробыл: считаем только время, когда вкладка на экране; при уходе — «leave» с секундами и самой дальней сценой
+  // время с открытия страницы минус время, когда вкладка была скрыта (сервер берёт по посещению самое большое значение)
+  let hiddenSince = 0, hiddenTotal = 0;
+  const leave = () => {
+    const now = performance.now();
+    if (!hiddenSince) hiddenSince = now;
+    stat('leave', deepest, Math.max(0, Math.round((hiddenSince - hiddenTotal) / 1000))); flushStat();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenSince = performance.now(); leave(); }
+    else if (hiddenSince) { hiddenTotal += performance.now() - hiddenSince; hiddenSince = 0; }
+  });
+  window.addEventListener('pagehide', leave);
+  // нажатия: кнопки, меню, переключатель языка, «Зачем это нужно?», карта
+  const where = (el) => (el.closest('header, .pg-bar, .topbar') ? 'top' : el.closest('footer, .bottombar') ? 'bottom'
+    : (el.closest('[data-scene]') && el.closest('[data-scene]').dataset.scene) || (el.closest('[id]') && el.closest('[id]').id) || 'page');
+  const label = (el) => (el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  let geoTaps = 0;
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    const m = t.closest('a[href*="wa.me/"], a[href*="t.me/"]');
+    if (m) { stat('messenger', m.href.includes('wa.me') ? 'whatsapp' : 'telegram', where(m)); return; }
+    const j = t.closest('[data-jump], [data-goto]');
+    if (j) { stat('cta', `${j.dataset.jump ? 'jump' : 'goto'}:${j.dataset.jump || j.dataset.goto}`, `${where(j)} · ${label(j)}`); return; }
+    const f = t.closest('[data-fly]');
+    if (f) { stat('menu', f.dataset.fly, label(f)); return; }
+    if (t.closest('#langToggle')) { stat('lang', LANG === 'ru' ? 'en' : 'ru'); flushStat(); return; }
+    const w = t.closest('.why summary');
+    if (w) { stat('faq', `why:${where(w)}`); return; }
+    if (t.closest('#geoMap') && geoTaps++ < 20) stat('geo', '', geoTaps);
+  }, true);
+  // FAQ: какие вопросы открывают
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (d.tagName === 'DETAILS' && d.open && d.closest('#faq')) stat('faq', label(d.querySelector('summary') || d));
+  }, true);
+  // форма заявки: начали заполнять
+  const form = document.getElementById('bookForm');
+  if (form) { let started = false; const go = () => { if (!started) { started = true; stat('form_start'); } }; form.addEventListener('focusin', go); form.addEventListener('pointerdown', go); }
+}
 
 // ── 4. переключатель языка: та же страница другого языка, с метками из адреса и тем же местом в фильме ──
 const toggle = $('#langToggle');

@@ -152,7 +152,7 @@ const robots = tg.noindex ? '<meta name="robots" content="noindex">\n' : '';
 // загрузчик в <head>: настройки для js/site.js, заглушки пикселей (только очередь и init, без загрузки файлов — файлы грузит site.js после отрисовки и согласия)
 function boot(lang) {
   const C = {
-    staging: !PROD, lang, whatsapp: cfg.whatsapp, endpoint: tg.endpoint, meta: cfg.pixels.meta, openai: cfg.pixels.openai,
+    staging: !PROD, lang, whatsapp: cfg.whatsapp, endpoint: tg.endpoint, stats: tg.stats || '', meta: cfg.pixels.meta, openai: cfg.pixels.openai,
     cfAnalytics: cfg.analytics.cloudflareToken, plausible: cfg.analytics.plausibleDomain, analyticsNeedsConsent: cfg.analytics.needsConsent, codes: cfg.codes,
   };
   const EEA = 'AT|BE|BG|HR|CY|CZ|DK|EE|FI|FR|DE|GR|HU|IE|IT|LV|LT|LU|MT|NL|PL|PT|RO|SK|SI|ES|SE|IS|LI|NO|GB|CH';
@@ -283,7 +283,7 @@ for (const lang of LANGS) {
 
 // ── боевая сборка: копия файлов в dist/ + robots.txt, sitemap.xml, _headers ──
 if (PROD) {
-  for (const d of ['css', 'js', 'media', 'fonts']) fs.cpSync(path.join(SITE, d), path.join(OUT, d), { recursive: true });
+  for (const d of ['css', 'js', 'media', 'fonts', 'admin']) fs.cpSync(path.join(SITE, d), path.join(OUT, d), { recursive: true });
   fs.copyFileSync(path.join(SITE, 'favicon.svg'), path.join(OUT, 'favicon.svg'));
   write('robots.txt', `User-agent: *\nAllow: /\n\nUser-agent: OAI-AdsBot\nAllow: /\n\nUser-agent: OAI-SearchBot\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`);
   const urls = ['', ...Object.keys(PAGES).map((n) => `${n}/`)];
@@ -303,6 +303,9 @@ ${urls.flatMap((sub) => LANGS.map((lang) => `  <url><loc>${pageUrl(lang, sub)}</
   Cache-Control: public, max-age=31536000, immutable
 /favicon.svg
   Cache-Control: public, max-age=31536000, immutable
+/admin/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

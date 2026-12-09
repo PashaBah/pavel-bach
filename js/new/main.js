@@ -1623,7 +1623,7 @@ function openModal(title, { yt, mp4, wide }) {
   $('#tvClose').focus();
   window.dispatchEvent(new CustomEvent('pb:video', { detail: { title, id: yt || mp4 } })); // для аналитики (js/site.js)
 }
-const label = (b) => (b.querySelector('b') || b).innerText.trim();
+const label = (b) => { const e = b.querySelector('b') || b; return (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim(); }; // textContent — если надпись ещё не отрисована
 document.querySelectorAll('.scr, .play, .btn[data-mp4], .btn[data-yt]').forEach((b) => b.addEventListener('click', (e) => {
   e.preventDefault();
   openModal(label(b), { mp4: b.dataset.mp4, yt: b.dataset.yt || b.dataset.video, wide: 'wide' in b.dataset });

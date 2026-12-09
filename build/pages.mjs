@@ -24,6 +24,7 @@ export const PAGES = {
 <li>Requests are stored in the request register of the site’s hosting (Cloudflare) and in a private Telegram chat.</li>
 <li>Pavel gets a notification in Telegram (Telegram Messenger).</li>
 <li>The site is hosted by Cloudflare.</li>
+<li>Anonymous visit statistics — which sections were viewed and which buttons were tapped, approximate country, device type and time on the site — are stored with the site’s hosting (Cloudflare), without cookies, IP addresses or anything that identifies you (legitimate interest, Art. 6(1)(f)), for 24 months.</li>
 <li>Advertising measurement: Meta Pixel (Meta Platforms Ireland Ltd.) and the ChatGPT Ads Measurement Pixel (OpenAI). They receive no name, phone number, e-mail or text from your request — only the visit, a tap on WhatsApp or Telegram, or the fact that a request was recorded, with its random number.</li>
 <li>If you write on WhatsApp or Telegram, their own privacy terms apply.</li>
 </ul>
@@ -52,6 +53,7 @@ export const PAGES = {
 <li>Заявки хранятся в реестре заявок хостинга сайта (Cloudflare) и в закрытом чате Telegram.</li>
 <li>Павел получает уведомление в Telegram (Telegram Messenger).</li>
 <li>Сайт размещён на Cloudflare.</li>
+<li>Анонимная статистика посещений — какие разделы просмотрены и какие кнопки нажаты, примерная страна, тип устройства и время на сайте — хранится у хостинга сайта (Cloudflare), без cookies, IP-адресов и всего, что указывает на вас (законный интерес, ст. 6(1)(f) GDPR), 24 месяца.</li>
 <li>Измерение рекламы: пиксель Meta (Meta Platforms Ireland Ltd.) и пиксель ChatGPT Ads (OpenAI). Они не получают имя, телефон, e-mail и текст заявки — только факт посещения, нажатия на WhatsApp или Telegram или записи заявки с её случайным номером.</li>
 <li>Если вы пишете в WhatsApp или Telegram, действуют их собственные правила конфиденциальности.</li>
 </ul>
@@ -80,7 +82,7 @@ export const PAGES = {
 <tr><td>__oppref</td><td>OpenAI (ChatGPT Ads Measurement Pixel)</td><td>the ChatGPT ad you came from</td><td>30 days</td><td>advertising</td></tr>
 <tr><td>__obref</td><td>OpenAI (ChatGPT Ads Measurement Pixel)</td><td>random browser reference for ad measurement</td><td>365 days</td><td>advertising</td></tr>
 </tbody></table></div>
-<p>Visit statistics: Cloudflare Web Analytics — works without cookies.</p>
+<p>Visit statistics: Cloudflare Web Analytics and the site’s own counter (which sections were viewed and which buttons were tapped, approximate country, device type, time on the site). Both work without cookies and store nothing on your device; the site’s counter keeps no IP address and cannot recognise you on a later visit.</p>
 <p>Videos: most videos play from YouTube in privacy-enhanced mode; each loads only after you press play, and YouTube may then set its own cookies. A few showreels and the short previews on the TV screens play from Cloudinary.</p>
 <p>You can also delete cookies in your browser settings. More on how your data is handled — in the <a href="../privacy/">privacy policy</a>.</p>`,
     },
@@ -100,7 +102,7 @@ export const PAGES = {
 <tr><td>__oppref</td><td>OpenAI (пиксель ChatGPT Ads)</td><td>из какой рекламы в ChatGPT вы пришли</td><td>30 дней</td><td>реклама</td></tr>
 <tr><td>__obref</td><td>OpenAI (пиксель ChatGPT Ads)</td><td>случайный номер браузера для измерения рекламы</td><td>365 дней</td><td>реклама</td></tr>
 </tbody></table></div>
-<p>Статистика посещений: Cloudflare Web Analytics — работает без cookies.</p>
+<p>Статистика посещений: Cloudflare Web Analytics и собственный счётчик сайта (какие разделы просмотрены и какие кнопки нажаты, примерная страна, тип устройства, время на сайте). Оба работают без cookies и ничего не сохраняют на вашем устройстве; счётчик сайта не хранит IP-адрес и не узнаёт вас при следующем заходе.</p>
 <p>Видео: большинство роликов идут с YouTube в режиме повышенной конфиденциальности, каждый загружается только после нажатия на play; после этого YouTube может поставить свои cookies. Некоторые шоурилы и короткие превью на экранах телевизоров идут с Cloudinary.</p>
 <p>Cookies можно удалить и в настройках браузера. Подробнее о данных — в <a href="../privacy/">политике конфиденциальности</a>.</p>`,
     },

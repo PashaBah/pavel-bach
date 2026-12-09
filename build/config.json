@@ -1,5 +1,5 @@
 {
-  "version": "71",
+  "version": "72",
   "trick": false,
   "whatsapp": "34627084012",
   "instagram": "https://www.instagram.com/itspaulbach/",
@@ -35,12 +35,14 @@
       "origin": "https://pavelbah96.github.io/pavel-bach",
       "noindex": true,
       "endpoint": "",
+      "stats": "",
       "out": "."
     },
     "production": {
       "origin": "https://pavelbach.com",
       "noindex": false,
       "endpoint": "/api/lead",
+      "stats": "/api/ev",
       "out": "dist"
     }
   }
