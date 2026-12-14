@@ -506,7 +506,7 @@ const shots = [...document.querySelectorAll('.shot')].map((el) => {
   return sh;
 });
 shots.forEach((sh, k) => { sh.next = shots[k + 1]; sh.prev = shots[k - 1]; });
-if (/[?&]dbg/.test(location.search)) window.__phonk = { shots, clips, get wc() { return wcMode; }, get blocked() { return blocked; }, state: () => ({ go, codecKnown, bgOk, netBps: Math.round(netBps), slow: slowNet(), lite: liteNet(), focus: focusSrc, SAVE, fetching, cur }), pump: () => pump() }; // для проверки
+if (/[?&]dbg/.test(location.search)) window.__phonk = { shots, clips, get wc() { return wcMode; }, get blocked() { return blocked; }, state: () => ({ go, codecKnown, bgOk, netBps: Math.round(netBps), slow: slowNet(), lite: liteNet(), focus: focusSrc, SAVE, fetching, cur }), pump: () => pump(), hold: () => hold && { ...hold }, stops: () => stopList() }; // для проверки
 const diveShot = shots.find((sh) => sh.dive);
 // карта короля и снимок глаза грузятся, когда до сцены с картой два экрана или сеть свободна (см. stock): первый экран их не ждёт
 const NOVIDEO = /[?&]novideo/.test(location.search); // для проверки: сайт без роликов, на одной раскадровке (как на телефоне, который не запустил видео)
@@ -1305,6 +1305,79 @@ function layCue(now) {
   if (want !== cueOn) { cueOn = want; cueEl.classList.toggle('on', want); }
 }
 const step = (dir) => { window.scrollBy({ top: dir * 0.62 * vh, behavior: 'smooth' }); cueUntil = performance.now() + 2600; };
+
+// ── остановки при резком свайпе (14.12.2026, Павел: «многие листают не ведя пальцем, а резко смахивают — сайт проскакивает важное») ──
+// Ведёт пальцем — фильм идёт за пальцем, как раньше. Смахнул резко — телефон крутит страницу по инерции как обычно (мы с его прокруткой
+// не спорим), но фильм дальше ближайшей важной точки не пускаем: камера плавно приземляется на ней. Когда инерция затихла, прокрутка
+// незаметно ставится ровно в эту точку — следующий свайп начинается оттуда. Важные точки: каждая регалия на обложке (в момент, когда стоит
+// перед зрителем) и каждая глава (когда её текст проявился целиком). Только для пальца: колесо мыши и тачпад не трогаем.
+const FLING = 0.5;       // скорость отпускания пальца, px/мс, начиная с которой это «смахнул», а не «вёл»
+// пока Павел проверяет на своём телефоне — только по ссылке с ?stops (запоминается до конца визита); после «ок» включить для всех
+const STOPS_ON = (() => { try { if (/[?&]stops\b/.test(location.search)) sessionStorage.setItem('pb_stops', '1'); return !!sessionStorage.getItem('pb_stops'); } catch (e) { return /[?&]stops\b/.test(location.search); } })();
+let hold = null, stops = null;
+function stopList() { // точки в «экранах» фильма (как cur); считаются один раз — главы уже знают своё время для этого экрана
+  if (stops) return stops;
+  const s = [];
+  const cs = SCENES[0];
+  credEls.forEach((el, i) => s.push(cs.start + CRED.a0 + i * CRED.step + 0.4 * CRED.win * (parseFloat(el.dataset.win) || 1)));
+  for (const c of chapters) {
+    if (!Number.isFinite(c.from)) continue; // обложка: она и так на первом экране
+    const full = c.from + FADE, out = Number.isFinite(c.to) ? c.to - FADE : Infinity;
+    s.push(Math.min(full + 0.12, (full + out) / 2));
+  }
+  s.sort((a, b) => a - b);
+  stops = s.filter((v, k) => k === 0 || v - s[k - 1] > 0.15);
+  return stops;
+}
+function holdTarget(now, target, force) { // вызывается из frame(): держит фильм в точке, пока инерция не затихнет
+  const y = window.scrollY;
+  if (y !== hold.y) { hold.y = y; hold.moved = now; hold.still = 0; } else hold.still++;
+  const past = hold.dir > 0 ? target > hold.at : target < hold.at;
+  if (past) hold.reached = true;
+  // инерция затихла: браузер сказал «прокрутка закончилась» (scrollend) или несколько кадров подряд прокрутка стоит на месте
+  // (именно кадров, а не времени: если телефон занят и кадров нет, мы просто не видим движения — это ещё не конец)
+  const ended = (hold.ended && now - hold.moved > 60) || (hold.still >= 5 && now - hold.moved > 180);
+  if (ended || force || now - hold.t > 4000) { // ставим прокрутку ровно в точку (фильм уже там — скачка не видно)
+    const at = hold.at, reached = hold.reached;
+    hold = null;
+    if (reached) { window.scrollTo({ top: Math.round(at * SH), behavior: 'instant' }); return at; }
+    return target;
+  }
+  return past ? hold.at : target;
+}
+window.addEventListener('scrollend', () => { if (hold) hold.ended = true; }, { passive: true });
+let fl = [];
+const blockedFling = () => flying || peeking || document.querySelector('.modal:not([hidden]), .trick:not([hidden]), .mole:not([hidden]), .menu-sheet:not([hidden])');
+window.addEventListener('touchstart', (e) => {
+  if (hold) { // палец снова на экране, пока страница докручивалась: сразу ставим прокрутку в точку, где стоит фильм
+    if (hold.reached) window.scrollTo({ top: Math.round(hold.at * SH), behavior: 'instant' });
+    hold = null;
+  }
+  fl = e.touches.length === 1 ? [[e.timeStamp, e.touches[0].clientX, e.touches[0].clientY]] : [];
+}, { passive: true });
+window.addEventListener('touchmove', (e) => {
+  if (!fl.length || e.touches.length !== 1) { fl = []; return; }
+  fl.push([e.timeStamp, e.touches[0].clientX, e.touches[0].clientY]);
+  while (fl.length > 2 && e.timeStamp - fl[0][0] > 100) fl.shift(); // скорость — по последним 0,1 с
+}, { passive: true });
+window.addEventListener('touchend', (e) => {
+  const pts = fl; fl = [];
+  if (!STOPS_ON || pts.length < 2 || e.touches.length || blockedFling()) return;
+  const a = pts[0], b = pts[pts.length - 1];
+  if (e.timeStamp - b[0] > 60) return;                       // палец остановился перед тем, как оторваться, — это «вёл», инерции нет
+  const dt = Math.max(1, b[0] - a[0]), vy = (b[2] - a[2]) / dt, vx = (b[1] - a[1]) / dt;
+  if (Math.abs(vy) < FLING || Math.abs(vx) > Math.abs(vy)) return; // медленно или вбок (вбок листают карты отзывов)
+  const dir = vy < 0 ? 1 : -1;                                // палец вверх — фильм вперёд
+  // от того, что человек сейчас видит (cur — камера отстаёт от пальца), а не от того, куда палец уже утащил прокрутку:
+  // на обложке регалии стоят тесно, и пока палец на экране, он успевает протащить прокрутку мимо соседней
+  const list = stopList();
+  const at = dir > 0 ? list.find((v) => v > cur + 0.02) : [...list].reverse().find((v) => v < cur - 0.02);
+  if (at === undefined) return;
+  const now = performance.now();
+  const h = (hold = { at, dir, t: now, moved: now, y: window.scrollY, reached: false, still: 0, ended: false });
+  // последний запас: если кадров не было совсем, через 6 с точку всё равно отпускаем — фильм не застрянет
+  setTimeout(() => { if (hold === h) holdTarget(performance.now(), clamp(window.scrollY / SH, 0, TOTAL), true); }, 6000);
+}, { passive: true });
 let sw0 = null;
 window.addEventListener('touchstart', (e) => { sw0 = e.touches.length === 1 && !e.target.closest(NO_SWIPE) ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
 window.addEventListener('touchend', (e) => {
@@ -1350,7 +1423,8 @@ function frame(now, snap) {
   const dt = clamp((now - last) / 1000, 0, 0.25); // при редких кадрах камера всё равно догоняет скролл за то же время
   last = now;
 
-  const target = clamp(window.scrollY / SH, 0, TOTAL);
+  let target = clamp(window.scrollY / SH, 0, TOTAL);
+  if (hold) target = holdTarget(now, target); // резкий свайп: фильм не проезжает важную точку (см. «остановки» ниже)
   if (!Number.isFinite(cur)) cur = target;
   cur += (target - cur) * (1 - Math.exp(-dt * (flying ? 20 : 7))); // инерция, как у тяжёлой камеры; при перемотке из меню — плотнее
   if (snap || Math.abs(target - cur) < 0.0004) cur = target;
