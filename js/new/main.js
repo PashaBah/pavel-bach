@@ -95,6 +95,7 @@ const probe = document.createElement('div');
 probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:100lvh;visibility:hidden;pointer-events:none';
 document.body.appendChild(probe);
 let vh = window.innerHeight || 1, vw = window.innerWidth || 1, SH = 0, bigH = 0, lastW = 0, barH = 60;
+let spaceBase = 0, spaceExtra = 0; // высота прокрутки фильма и запас под «прокрутка впереди фильма» (см. остановки)
 const barTop = $('.bar-top'), barBottom = $('.bar-bottom');
 let footH = 34; // высота нижней рейки глав
 let placeAll = () => {};
@@ -106,7 +107,8 @@ function layout() {
   lastW = vw;
   if (big !== bigH) {
     bigH = big; SH = big * PACE;
-    scrollSpace.style.height = `${TOTAL * SH + big}px`;
+    spaceBase = TOTAL * SH + big;
+    scrollSpace.style.height = `${spaceBase + spaceExtra}px`;
     if (keep !== null && Math.abs(keep * SH - window.scrollY) > 2) window.scrollTo(0, keep * SH);
   }
   html.style.setProperty('--vh', `${vh / 100}px`);
@@ -506,7 +508,7 @@ const shots = [...document.querySelectorAll('.shot')].map((el) => {
   return sh;
 });
 shots.forEach((sh, k) => { sh.next = shots[k + 1]; sh.prev = shots[k - 1]; });
-if (/[?&]dbg/.test(location.search)) window.__phonk = { shots, clips, get wc() { return wcMode; }, get blocked() { return blocked; }, state: () => ({ go, codecKnown, bgOk, netBps: Math.round(netBps), slow: slowNet(), lite: liteNet(), focus: focusSrc, SAVE, fetching, cur }), pump: () => pump(), hold: () => hold && { ...hold }, stops: () => stopList() }; // для проверки
+if (/[?&]dbg/.test(location.search)) window.__phonk = { shots, clips, get wc() { return wcMode; }, get blocked() { return blocked; }, state: () => ({ go, codecKnown, bgOk, netBps: Math.round(netBps), slow: slowNet(), lite: liteNet(), focus: focusSrc, SAVE, fetching, cur, SH }), pump: () => pump(), hold: () => hold && { ...hold }, stops: () => stopList(), auto: () => auto && { id: auto.glide ? 'доводка' : auto.z.id, skip: !!auto.skip, pos: auto.pos, video: !!(auto.z && auto.z.sh && auto.z.sh.video && auto.z.sh.video._auto) }, zones: () => zoneList().map((z) => ({ id: z.id, a: z.a, b: z.b, gate: !!z.gate })) }; // для проверки
 const diveShot = shots.find((sh) => sh.dive);
 // карта короля и снимок глаза грузятся, когда до сцены с картой два экрана или сеть свободна (см. stock): первый экран их не ждёт
 const NOVIDEO = /[?&]novideo/.test(location.search); // для проверки: сайт без роликов, на одной раскадровке (как на телефоне, который не запустил видео)
@@ -1013,18 +1015,16 @@ const cards = [...deck.querySelectorAll('.rcard')];
 const PERSP = 1400;
 let deckShown = -1, cardNow = -1, deckPos = 0;
 const revLocal = (k) => 0.06 + 0.86 * (k + 0.3) / N_REV; // место сцены, где карта k стоит перед зрителем
-function flip(dir) {
-  const k = clamp(Math.round(deckPos) + dir, 0, N_REV - 1), rs = SCENES[byId.reviews];
-  window.scrollTo({ top: (rs.start + revLocal(k) * rs.len) * SH, behavior: 'smooth' });
-}
+// с остановками у фильма бывает сдвиг относительно прокрутки (off): к нужной карте едем с ним, иначе фильм прыгнул бы
+const deckTo = (k) => { const rs = SCENES[byId.reviews]; hold = null; navUntil = performance.now() + 1500; window.scrollTo({ top: (rs.start + revLocal(k) * rs.len) * SH + off, behavior: 'smooth' }); };
+function flip(dir) { deckTo(clamp(Math.round(deckPos) + dir, 0, N_REV - 1)); }
 deckPrev.addEventListener('click', () => flip(-1));
 deckNext.addEventListener('click', () => flip(1));
 // нажатие на карту с отзывом — следующий отзыв; после последнего — снова первый
 deck.addEventListener('click', (e) => {
   if (deckShown < 0.6 || !e.target.closest('.rcard.front:not(.filler)')) return;
   if (Math.round(deckPos) < N_REV - 1) return flip(1);
-  const rs = SCENES[byId.reviews];
-  window.scrollTo({ top: (rs.start + revLocal(0) * rs.len) * SH, behavior: 'smooth' });
+  deckTo(0);
 });
 function layDeck(local, vis) {
   if (Math.abs(vis - deckShown) > 0.001) {
@@ -1307,7 +1307,7 @@ function layCue(now) {
     && !document.querySelector('.modal:not([hidden]), .trick:not([hidden]), .mole:not([hidden])');
   if (want !== cueOn) { cueOn = want; cueEl.classList.toggle('on', want); }
 }
-const step = (dir) => { navUntil = performance.now() + 1200; window.scrollBy({ top: dir * 0.62 * vh, behavior: 'smooth' }); cueUntil = performance.now() + 2600; };
+const step = (dir) => { stopAuto(); navUntil = performance.now() + 1200; window.scrollBy({ top: dir * 0.62 * vh, behavior: 'smooth' }); cueUntil = performance.now() + 2600; };
 
 // ── остановки при резком свайпе (14–15.12.2026, Павел: «многие листают не ведя пальцем, а резко смахивают — сайт проскакивает важное») ──
 // Ведёт пальцем — фильм идёт за пальцем, как раньше. Смахнул резко — телефон крутит страницу по инерции как обычно, но фильм дальше
@@ -1327,23 +1327,37 @@ function stopList() { // точки в «экранах» фильма (как c
   const s = [];
   const cs = SCENES[0];
   credEls.forEach((el, i) => s.push(cs.start + CRED.a0 + i * CRED.step + 0.4 * CRED.win * (parseFloat(el.dataset.win) || 1)));
+  const zs = zoneList(), inZone = (v) => zs.some((z) => v > z.a + 0.02 && v < z.b - 0.02);
   for (const c of chapters) {
     if (!Number.isFinite(c.from)) continue; // обложка: она и так на первом экране
     const full = c.from + FADE, out = Number.isFinite(c.to) ? c.to - FADE : Infinity;
-    s.push(Math.min(full + 0.12, (full + out) / 2));
+    const v = Math.min(full + 0.12, (full + out) / 2);
+    if (!inZone(v)) s.push(v); // глава с роликом: её точка — начало ролика (ниже)
   }
+  for (const z of zs) s.push(z.a, z.b);
+  const rs = SCENES[byId.reviews];
+  for (let k = 0; k < N_REV; k++) s.push(rs.start + revLocal(k) * rs.len); // отзывы: один свайп — одна карта
   s.sort((a, b) => a - b);
   stops = s.filter((v, k) => k === 0 || v - s[k - 1] > 0.15);
   return stops;
 }
 // переход из меню, по ссылке, стрелками и т. п.: фильм снова равен прокрутке, и пару секунд её разгон — не «свайп»
-const resetStops = () => { hold = null; off = 0; fz.verify = null; navUntil = performance.now() + 1800; };
-function flick(dir, now) { // смахнули: держим фильм в следующей важной точке по ходу
+const resetStops = () => { stopAuto(); hold = null; off = 0; fz.verify = null; navUntil = performance.now() + 1800; };
+function flick(dir, now, base = cur) { // смахнули: держим фильм в следующей важной точке по ходу. base — где был фильм, когда палец коснулся
+  if (dir > 0) { // вперёд внутри главы с роликом: свайп продолжает ролик (дым и король) или доматывает его до конца
+    if (auto && (auto.skip || auto.glide)) return;
+    const zs = zoneList();
+    const g = zs.find((z) => z.gate && Math.abs(base - z.a) < 0.03 && !(auto && auto.z === z));
+    if (g) { hold = null; startAuto(g, now, true); fz.min = Infinity; return; }
+    const z = auto ? auto.z : zs.find((q) => base >= q.a - 0.005 && base < q.b - 0.02);
+    if (z) { hold = null; startSkip(z, now); fz.min = Infinity; return; }
+  }
+  if (auto) stopAuto();
   const from = hold && hold.dir === dir && hold.reached ? hold.at : cur; // уже стоим в точке — к следующей за ней
   const list = stopList();
   const at = dir > 0 ? list.find((v) => v > from + 0.02) : [...list].reverse().find((v) => v < from - 0.02);
   hold = at === undefined ? null : { at, dir, reached: false, pinned: 0 };
-  fz.moved = now; fz.min = Infinity;
+  fz.moved = now; fz.min = Infinity; fz.flickAt = now;
 }
 function filmTarget(now) { // где должен быть фильм (в «экранах»); вызывается из frame()
   const y = window.scrollY;
@@ -1361,17 +1375,34 @@ function filmTarget(now) { // где должен быть фильм (в «эк
   // она снова резко разгоняется. Тогда — к следующей точке. (Где касания приходят, их ведут обработчики ниже.)
   if (STOPS_ON && lastTouch && !flying && !peeking && now > navUntil && now - lastTouch > 250) {
     if (sp < fz.min) fz.min = sp;
-    if (sp > FLING && sp > fz.min * 1.25 + 0.35) flick(Math.sign(v), now);
+    if (sp > FLING && sp > fz.min * 1.25 + 0.35 && now - (fz.flickAt || 0) > 450) flick(Math.sign(v), now);
   } else fz.min = sp;
+  if (auto) {
+    const r = autoStep(now, y);
+    if (r !== null) return r;
+  }
   let t = (y - off) / SH;
   if (hold) {
     const past = hold.dir > 0 ? t > hold.at : t < hold.at;
     if (past) { // фильм стоит в точке, прокрутка едет дальше — копим сдвиг
       off = y - hold.at * SH; t = hold.at; hold.reached = true;
       if (!hold.pinned) hold.pinned = now;
-      if (now - hold.pinned > 4500 && sp > 0.2) flick(hold.dir, now); // страховка: дольше 4,5 с в точке при едущей прокрутке не держим (сильная инерция iPhone — до ~3 с)
+      const z = hold.dir > 0 && zoneAt(hold.at);
+      if (z && !blockedFling()) { // точка — начало главы с роликом: ролик идёт сразу, остаток инерции гасим, а не ждём, пока страница докатится
+        hold = null; startAuto(z, now, true);
+        const r = autoStep(now, y); if (r !== null) return r;
+      } else if (now - hold.pinned > 4500 && sp > 0.2) flick(hold.dir, now); // страховка: дольше 4,5 с в точке при едущей прокрутке не держим (сильная инерция iPhone — до ~3 с)
     }
-    if (hold && now - fz.moved > 250) hold = null; // инерция затихла: точку отпускаем, сдвиг остаётся — дальше фильм идёт за пальцем
+    if (hold && now - fz.moved > 250) { // инерция затихла: точку отпускаем, сдвиг остаётся — дальше фильм идёт за пальцем
+      const to = hold.reached || now - lastTouch < 300 ? null : hold.at; // свайп был слабым и до точки не доехал — доезжаем плавно сами
+      hold = null;
+      if (to !== null && Math.abs(to - t) > 0.01) { startGlide(to, now); const r = autoStep(now, y); if (r !== null) return r; }
+    }
+  } else if (STOPS_ON && !auto && !flying && !peeking && now - lastTouch > 350 && now - fz.moved > 250 && Math.abs(t - cur) < 0.003
+    && document.visibilityState === 'visible' && zoneAt(t) && !blockedFling()) { // замерли внутри главы с роликом — он играет сам
+    startAuto(zoneAt(t), now, false);
+    const r = autoStep(now, y);
+    if (r !== null) return r;
   } else if (off && !flying && now - lastTouch > 700 && now - fz.moved > 450) { // всё замерло — тихо выравниваем прокрутку под фильм
     const want = Math.max(0, Math.round(y - off));
     fz.verify = { want, at: t };
@@ -1382,10 +1413,149 @@ function filmTarget(now) { // где должен быть фильм (в «эк
   }
   return clamp(t, 0, TOTAL);
 }
+// ── главы с роликом играют сами (15.12.2026, Павел: «чтобы видео проигрывалось само, в нормальной скорости, без лагов») ──
+// Раньше ролик главы только перематывался прокруткой: на айфоне каждая перемотка — это поиск кадра, отсюда рывки и «замирания».
+// Теперь, когда фильм остановился внутри главы с роликом, ролик просто играет (обычный play(), а не перемотка), а фильм — тексты,
+// переходы — идёт за временем ролика. Прокрутку при этом не трогаем: фильм помнит сдвиг (off), как и при остановках.
+// Касание — ролик на паузе, фильм идёт за пальцем; отпустили и всё замерло — ролик играет дальше.
+// Свайп вперёд, пока ролик идёт, — доматываем ролик до конца (его последняя точка). Зона с gate начинается только свайпом
+// (Close-up: «перевернул карту — остановка, следующий свайп — дым и король»).
+// Где ролик не движется (переходы, влёт в карту), фильм идёт сам с темпом spu секунд на «экран».
+const rampInv = (r, f) => { // доля клипа → доля сцены (первое место, где клип доходит до f)
+  f = clamp(f);
+  if (!r) return f;
+  if (f <= r[0][1]) return r[0][0];
+  for (let k = 1; k < r.length; k++) {
+    const [p0, t0] = r[k - 1], [p1, t1] = r[k];
+    if (f <= t1 && t1 > t0) return p0 + (p1 - p0) * (f - t0) / (t1 - t0);
+  }
+  return r[r.length - 1][0];
+};
+const rampSlope = (r, p) => { // сколько клипа на долю сцены в этом месте
+  if (!r) return 1;
+  for (let k = 1; k < r.length; k++) if (p <= r[k][0]) return (r[k][1] - r[k - 1][1]) / ((r[k][0] - r[k - 1][0]) || 1);
+  return 0;
+};
+const clipDur = (sh) => (sh.video && Number.isFinite(sh.video.duration) && sh.video.duration) || (FRAMES[sh.name] && FRAMES[sh.name].dur) || 6;
+let zones = null, auto = null, autoSnap = false;
+function zoneList() { // [a, b] — от точки до точки в «экранах» фильма
+  if (zones) return zones;
+  zones = [];
+  if (!STOPS_ON) return zones;
+  const S = (id) => SCENES[byId[id]], shotOf = (id) => shots.find((sh) => sh.id === id);
+  const curOf = (sh, f) => sh.from + rampInv(sh.ramp, f) * (sh.to - sh.from); // место фильма, где клип на доле f
+  const chOut = (id) => { const c = chapters.find((q) => q.el.dataset.scene === id); return c && Number.isFinite(c.to) ? c.to - FADE : Infinity; };
+  const card = shotOf('card'), stage = shotOf('stage'), incog = shotOf('incog'), tv = shotOf('tv'), wine = shotOf('wine');
+  if (card) {
+    const turn = curOf(card, 7.45 / 10.333); // 7,45 с: карта перевёрнута рубашкой, дыма ещё нет (кадры media/frames/card)
+    zones.push({ id: 'card', sh: card, a: S('card').start + 0.01, b: turn });
+    zones.push({ id: 'smoke', sh: card, a: turn, b: S('king').start, gate: true });                       // дым, карта становится королём
+    zones.push({ id: 'dive', sh: null, a: S('king').start, b: S('stage').start + 0.01, gate: true, chain: true, spu: 0.8 }); // влёт в глаз короля → сцена
+  }
+  if (stage) zones.push({ id: 'stage', sh: stage, a: S('stage').start + 0.01, b: S('stage').start + S('stage').len - WHIP / 2 - 0.02 });
+  if (incog) { const s = S('incog'); zones.push({ id: 'incog', sh: incog, a: s.start + WHIP / 2 + 0.02, b: Math.min(s.start + s.len - BURN - 0.02, chOut('incog')) }); }
+  if (tv) { const s = S('tv'); zones.push({ id: 'tv', sh: tv, a: s.start + BURN + 0.02, b: s.start + 0.74 * s.len + 0.02, spu: 2.4 }); } // после ролика кадр подъезжает к телевизорам
+  if (wine) {
+    const s = S('wine'), bk = chapters.find((q) => q.el.dataset.scene === 'booking');
+    zones.push({ id: 'wine', sh: wine, a: s.start + WHIP / 2 + 0.02, b: bk ? bk.from + FADE + 0.12 : s.start + s.len, spu: 1.5 }); // доигрывает и проявляет заявку
+  }
+  return zones;
+}
+const zoneAt = (t) => zoneList().find((z) => t >= z.a - 0.005 && t < z.b - 0.005 && (!z.gate || t > z.a + 0.03));
+function autoVideo(z) { const v = z && z.sh && z.sh.video; return v && !v._wc && !NOVIDEO ? v : null; }
+function startAuto(z, now, byFling) {
+  stopAuto();
+  auto = { z, pos: clamp(cur, z.a, z.b), last: now, absorb: byFling, still: now, y: window.scrollY, vt0: 0, vfail: false };
+  autoSnap = false; // камера сначала садится на место (она чуть отстаёт от прокрутки), потом её ведёт ролик
+}
+function startGlide(to, now) { // доехать до точки самим (слабый свайп не докатил)
+  const from = cur;
+  stopAuto();
+  auto = { z: null, glide: true, p0: from, to, pos: from, t0: now, dur: 1000 * clamp(Math.abs(to - from) * 0.35, 0.3, 0.9), last: now, absorb: true, still: now, y: window.scrollY };
+  autoSnap = true;
+}
+function startSkip(z, now) { // свайп во время ролика: быстро доматываем его до конца
+  const from = clamp(cur, z.a, z.b);
+  stopAuto();
+  auto = { z, skip: true, p0: from, pos: from, t0: now, dur: 1000 * clamp((z.b - from) * 0.25, 0.35, 0.9), last: now, absorb: true, still: now, y: window.scrollY };
+  autoSnap = true;
+}
+function stopAuto() {
+  if (!auto) return;
+  const v = autoVideo(auto.z);
+  if (v && v._auto) { v._auto = false; v._play = false; try { v.pause(); } catch (e) { /* уже убран */ } }
+  auto = null; autoSnap = false;
+}
+function autoStep(now, y) { // следующий шаг «живого» ролика; null — ролик остановлен, фильм снова за прокруткой
+  const A = auto, z = A.z, dt = clamp(now - A.last, 0, 100) / 1000;
+  A.last = now;
+  // прокрутка сдвинулась: после свайпа это его инерция (её гасим), а без касания — колесо мыши или клавиши: ролик уступает
+  if (y !== A.y) {
+    A.y = y; A.still = now;
+    if (!A.absorb && now - lastTouch > 1500) { stopAuto(); return null; }
+  } else if (A.absorb && now - A.still > 200) A.absorb = false;
+  let pos = A.pos;
+  if (A.glide) {
+    const q = (now - A.t0) / A.dur;
+    pos = q >= 1 ? A.to : A.p0 + (A.to - A.p0) * inOut(q);
+    off = y - pos * SH;
+    if (q < 1) { A.pos = pos; return pos; }
+    stopAuto();
+    const z = zoneAt(pos);
+    if (z && A.to > A.p0) { startAuto(z, now, true); auto.pos = pos; } // доехали до начала ролика — он сразу играет
+    else if (now - fz.moved < 200) hold = { at: pos, dir: Math.sign(A.to - A.p0) || 1, reached: true, pinned: now };
+    return pos;
+  }
+  if (!A.skip && Math.abs(cur - pos) > 0.01) { // камера ещё садится на точку — ролик ждёт её
+    autoSnap = false; A.y = y; off = y - pos * SH; return pos;
+  }
+  autoSnap = true;
+  if (A.skip) {
+    pos = A.p0 + (z.b - A.p0) * inOut((now - A.t0) / A.dur);
+  } else {
+    const sh = z.sh, v = autoVideo(z);
+    const p = sh ? clamp((pos - sh.from) / (sh.to - sh.from)) : 0;
+    const moving = sh && rampSlope(sh.ramp, p) > 0.001 && rampAt(sh.ramp, p) < 0.995; // в этом месте клип движется
+    let native = false;
+    if (moving && v && !A.vfail && !blocked && v.readyState >= 2 && v.duration) {
+      const D = v.duration - 0.05;
+      if (!v._auto) { // запускаем ролик с того кадра, где стоит фильм
+        v._auto = true; v._play = true; A.vt0 = now;
+        const t = rampAt(sh.ramp, p) * D;
+        if (Math.abs(v.currentTime - t) > 0.05) v.currentTime = t;
+        const pr = v.play(); if (pr) pr.then(() => { v._primed = true; }).catch(() => { A.vfail = true; v._auto = false; v._play = false; });
+      }
+      if (v._auto && !v.paused && !v.seeking && v.currentTime > 0) { // фильм идёт за временем ролика
+        pos = Math.max(pos, sh.from + rampInv(sh.ramp, v.currentTime / D) * (sh.to - sh.from));
+        native = true;
+      } else if (v._auto && now - A.vt0 < 700) native = true; // ролик стартует — ждём его, а не листаем кадры
+      else if (v._auto) { A.vfail = true; v._auto = false; v._play = false; try { v.pause(); } catch (e) { /* */ } }
+      if (v.ended) native = false;
+    }
+    if (!native) { // ролика нет (ещё качается, режим энергосбережения) или клип здесь стоит — фильм идёт сам
+      const spu = moving ? rampSlope(sh.ramp, p) * clipDur(sh) / (sh.to - sh.from) : (z.spu || 0.7);
+      pos += dt / Math.max(0.05, spu);
+    }
+  }
+  if (pos >= z.b - 1e-4) { // дошли до конца: стоп (свайп поведёт дальше); инерцию, если ещё едет, гасим точкой
+    pos = z.b;
+    stopAuto();
+    off = y - pos * SH;
+    const next = z.chain && zoneList().find((q) => Math.abs(q.a - pos) < 0.02 && q !== z);
+    if (next) { startAuto(next, now, true); auto.pos = pos; }
+    else if (now - fz.moved < 200) hold = { at: pos, dir: 1, reached: true, pinned: now };
+    return pos;
+  }
+  A.pos = pos;
+  off = y - pos * SH;
+  return clamp(pos, 0, TOTAL);
+}
 let fl = [];
 const blockedFling = () => flying || peeking || document.querySelector('.modal:not([hidden]), .trick:not([hidden]), .mole:not([hidden]), .menu-sheet:not([hidden])');
 window.addEventListener('touchstart', (e) => {
   lastTouch = performance.now();
+  if (auto) stopAuto();
+  fz.touchCur = cur;
   hold = null; // палец снова на экране: точку отпускаем, но прокрутку не трогаем — фильм пойдёт за пальцем от того места, где стоит
   fl = e.touches.length === 1 ? [[e.timeStamp, e.touches[0].clientX, e.touches[0].clientY]] : [];
 }, { passive: true });
@@ -1405,13 +1575,13 @@ window.addEventListener('touchend', (e) => {
   const dt = Math.max(1, b[0] - a[0]), vy = (b[2] - a[2]) / dt, vx = (b[1] - a[1]) / dt;
   if (Math.abs(vy) < FLING || Math.abs(vx) > Math.abs(vy)) return; // медленно или вбок (вбок листают карты отзывов)
   // следующая точка — от того, что человек сейчас видит (cur: камера отстаёт от пальца), а не от того, куда палец уже утащил прокрутку
-  flick(vy < 0 ? 1 : -1, performance.now());                // палец вверх — фильм вперёд
+  flick(vy < 0 ? 1 : -1, performance.now(), fz.touchCur ?? cur); // палец вверх — фильм вперёд
 }, { passive: true });
 if (/[?&]fldbg/.test(location.search)) { // отладка остановок на телефоне: pavelbach.com/?stops&fldbg
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;left:6px;top:70px;z-index:9999;background:rgba(0,0,0,.78);color:#0f0;font:12px/1.35 monospace;padding:6px;pointer-events:none;white-space:pre';
   document.body.appendChild(d);
-  setInterval(() => { d.textContent = `фильм ${cur.toFixed(2)}  прокрутка ${(scrollY / SH).toFixed(2)}  сдвиг ${(off / SH).toFixed(2)}\nточка ${hold ? hold.at.toFixed(2) + (hold.reached ? ' дошёл' : '') : '-'}  скорость ${fz.sp.toFixed(2)}\nкасание ${lastTouch ? Math.round(performance.now() - lastTouch) + ' мс назад' : 'не было'}${frameErr ? '\nОШИБКА В КАДРЕ' : ''}`; }, 100);
+  setInterval(() => { d.textContent = `фильм ${cur.toFixed(2)}  прокрутка ${(scrollY / SH).toFixed(2)}  сдвиг ${(off / SH).toFixed(2)}\nточка ${hold ? hold.at.toFixed(2) + (hold.reached ? ' дошёл' : '') : '-'}  скорость ${fz.sp.toFixed(2)}\nкасание ${lastTouch ? Math.round(performance.now() - lastTouch) + ' мс назад' : 'не было'}\nролик ${auto ? (auto.glide ? 'доводка' : auto.z.id) + (auto.skip ? ' перемотка' : '') + (auto.z && auto.z.sh && auto.z.sh.video && auto.z.sh.video._auto ? ' играет' : ' сам') : '-'}${frameErr ? '\nОШИБКА В КАДРЕ' : ''}`; }, 100);
 }
 let sw0 = null;
 window.addEventListener('touchstart', (e) => { sw0 = e.touches.length === 1 && !e.target.closest(NO_SWIPE) ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
@@ -1454,6 +1624,7 @@ if (!/^#at=/.test(location.hash)) setTimeout(peek, 3600);
 // ── кадр ────────────────────────────────────────
 const film = $('#film'), whiteout = $('#whiteout'), strobeEl = $('#strobe'), burnEl = $('#burn'), whipDev = $('#whipDev');
 let last = performance.now();
+const rollEl = $('#faq'); let rollHidden = false;
 function frame(now, snap) {
   const dt = clamp((now - last) / 1000, 0, 0.25); // при редких кадрах камера всё равно догоняет скролл за то же время
   last = now;
@@ -1461,7 +1632,7 @@ function frame(now, snap) {
   const target = filmTarget(now); // обычно прокрутка / SH; после резкого свайпа — с остановкой в важной точке (см. «остановки»)
   if (!Number.isFinite(cur)) cur = target;
   cur += (target - cur) * (1 - Math.exp(-dt * (flying ? 20 : 7))); // инерция, как у тяжёлой камеры; при перемотке из меню — плотнее
-  if (snap || Math.abs(target - cur) < 0.0004) cur = target;
+  if (snap || autoSnap || Math.abs(target - cur) < 0.0004) cur = target; // «живой» ролик ведёт фильм сам — без инерции камеры
 
   let i = SCENES.length - 1;
   while (i > 0 && cur < SCENES[i].start) i--;
@@ -1477,7 +1648,7 @@ function frame(now, snap) {
       // по --p CSS проявляет то, что лежит внутри кадра. У сцены отзывов внутри 26 карт, которым --p не нужен, а браузер пересчитывал бы стили каждой на каждом кадре
       if (!sh.noP) sh.el.style.setProperty('--p', p.toFixed(4)); // по нему CSS проявляет то, что лежит внутри кадра
       if (sh.dimAt !== null) sh.el.style.setProperty('--dim', smooth((cur - sh.dimAt) / 0.45).toFixed(3));
-      if (sh.video && !sh.live && sh.video.readyState >= 1 && !sh.video.seeking && sh.video.duration) {
+      if (sh.video && !sh.live && !sh.video._auto && sh.video.readyState >= 1 && !sh.video.seeking && sh.video.duration) { // _auto: ролик играет сам (см. «главы с роликом»)
         const t = rampAt(sh.ramp, p) * (sh.video.duration - 0.05);
         if (Math.abs(sh.video.currentTime - t) > 0.02) sh.video.currentTime = t;
       }
@@ -1698,6 +1869,15 @@ function frame(now, snap) {
     c.el.style.visibility = vis < 0.01 ? 'hidden' : 'visible';
     c.el.classList.toggle('live', vis > 0.6);
   }
+
+  // вопросы внизу (#faq) идут за прокруткой. При остановках прокрутка бывает впереди фильма (off > 0): частые свайпы у конца сайта
+  // доводили её до вопросов, и они вылезали поверх отзывов и финала. Пока фильм не дошёл до конца, а прокрутка впереди него, — вопросы спрятаны.
+  // Главное — запас высоты: пока прокрутка впереди фильма на off, страница длиннее ровно на столько (с округлением вверх), и вопросы
+  // стоят там, где им положено по фильму; у конца сайта свайпы не упираются в дно страницы. Выровняли прокрутку — запас убирается.
+  const extra = STOPS_ON && off > 0 ? Math.ceil((off + 300) / 600) * 600 : 0;
+  if (extra !== spaceExtra) { spaceExtra = extra; scrollSpace.style.height = `${spaceBase + extra}px`; }
+  const rollHide = STOPS_ON && off > 8 && cur < TOTAL - 0.05;
+  if (rollHide !== rollHidden) { rollHidden = rollHide; rollEl.style.visibility = rollHide ? 'hidden' : ''; }
 
   layGeo();
   const rs = SCENES[byId.reviews];
