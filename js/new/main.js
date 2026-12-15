@@ -906,11 +906,13 @@ pump();
 
 // ── переходы по сайту ───────────────────────────
 function goTo(id, at = 0) { // плавно, через фильм
+  resetStops();
   const s = SCENES[byId[id]];
   window.scrollTo({ top: (s.start + at * s.len) * SH, behavior: 'smooth' });
 }
 const flash = $('#flash');
 function jumpTo(id, at = 0.5) { // сразу, без перемотки: для «Проверить дату»
+  resetStops();
   const s = SCENES[byId[id]];
   const y = (s.start + at * s.len) * SH;
   flash.animate([{ opacity: 0 }, { opacity: 1, offset: 0.45 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], { duration: 700, easing: 'ease-in-out' });
@@ -925,6 +927,7 @@ function jumpTo(id, at = 0.5) { // сразу, без перемотки: для
 let flying = 0;
 function stopFly() { if (flying) { cancelAnimationFrame(flying); flying = 0; setTimeout(() => { if (!flying) delete html.dataset.ff; }, 160); } }
 function flyTo(id, at = 0.05) {
+  resetStops();
   const sc = SCENES[byId[id]];
   const y0 = window.scrollY, y1 = (sc.start + at * sc.len) * SH, dist = Math.abs(y1 - y0) / SH;
   if (dist < 0.05) return;
@@ -1306,15 +1309,19 @@ function layCue(now) {
 }
 const step = (dir) => { window.scrollBy({ top: dir * 0.62 * vh, behavior: 'smooth' }); cueUntil = performance.now() + 2600; };
 
-// ── остановки при резком свайпе (14.12.2026, Павел: «многие листают не ведя пальцем, а резко смахивают — сайт проскакивает важное») ──
-// Ведёт пальцем — фильм идёт за пальцем, как раньше. Смахнул резко — телефон крутит страницу по инерции как обычно (мы с его прокруткой
-// не спорим), но фильм дальше ближайшей важной точки не пускаем: камера плавно приземляется на ней. Когда инерция затихла, прокрутка
-// незаметно ставится ровно в эту точку — следующий свайп начинается оттуда. Важные точки: каждая регалия на обложке (в момент, когда стоит
-// перед зрителем) и каждая глава (когда её текст проявился целиком). Только для пальца: колесо мыши и тачпад не трогаем.
+// ── остановки при резком свайпе (14–15.12.2026, Павел: «многие листают не ведя пальцем, а резко смахивают — сайт проскакивает важное») ──
+// Ведёт пальцем — фильм идёт за пальцем, как раньше. Смахнул резко — телефон крутит страницу по инерции как обычно, но фильм дальше
+// ближайшей важной точки не пускаем: камера плавно приземляется на ней. Важные точки: каждая регалия на обложке (когда стоит перед
+// зрителем) и каждая глава (когда её текст проявился целиком). Только для пальца: колесо мыши и тачпад не трогаем.
+// 15.12: первая версия после инерции сама переставляла прокрутку обратно в точку (и при новом касании) — iPhone такое то игнорирует,
+// то выполняет с опозданием: свайпы «не срабатывали», а потом проезжало всё разом. Теперь во время жеста и инерции прокрутку НЕ трогаем:
+// фильм просто помнит сдвиг (off: на сколько прокрутка ушла дальше фильма), и дальше палец двигает фильм от точки. Выравниваем
+// прокрутку (scrollTo) только когда всё замерло: пальца нет, страница стоит. Фильм при этом не двигается — выравнивания не видно.
 const FLING = 0.5;       // скорость отпускания пальца, px/мс, начиная с которой это «смахнул», а не «вёл»
 // пока Павел проверяет на своём телефоне — только по ссылке с ?stops (запоминается до конца визита); после «ок» включить для всех
 const STOPS_ON = (() => { try { if (/[?&]stops\b/.test(location.search)) sessionStorage.setItem('pb_stops', '1'); return !!sessionStorage.getItem('pb_stops'); } catch (e) { return /[?&]stops\b/.test(location.search); } })();
-let hold = null, stops = null;
+let hold = null, stops = null, off = 0, touching = false;
+const fz = { y: -1, moved: 0, verify: null };
 function stopList() { // точки в «экранах» фильма (как cur); считаются один раз — главы уже знают своё время для этого экрана
   if (stops) return stops;
   const s = [];
@@ -1329,30 +1336,33 @@ function stopList() { // точки в «экранах» фильма (как c
   stops = s.filter((v, k) => k === 0 || v - s[k - 1] > 0.15);
   return stops;
 }
-function holdTarget(now, target, force) { // вызывается из frame(): держит фильм в точке, пока инерция не затихнет
+const resetStops = () => { hold = null; off = 0; fz.verify = null; }; // переход из меню, по ссылке и т. п.: фильм снова равен прокрутке
+function filmTarget(now) { // где должен быть фильм (в «экранах»); вызывается из frame()
   const y = window.scrollY;
-  if (y !== hold.y) { hold.y = y; hold.moved = now; hold.still = 0; } else hold.still++;
-  const past = hold.dir > 0 ? target > hold.at : target < hold.at;
-  if (past) hold.reached = true;
-  // инерция затихла: браузер сказал «прокрутка закончилась» (scrollend) или несколько кадров подряд прокрутка стоит на месте
-  // (именно кадров, а не времени: если телефон занят и кадров нет, мы просто не видим движения — это ещё не конец)
-  const ended = (hold.ended && now - hold.moved > 60) || (hold.still >= 5 && now - hold.moved > 180);
-  if (ended || force || now - hold.t > 4000) { // ставим прокрутку ровно в точку (фильм уже там — скачка не видно)
-    const at = hold.at, reached = hold.reached;
-    hold = null;
-    if (reached) { window.scrollTo({ top: Math.round(at * SH), behavior: 'instant' }); return at; }
-    return target;
+  if (y !== fz.y) { fz.y = y; fz.moved = now; }
+  if (fz.verify) { // прокрутку выровняли: если браузер не послушался, сдвиг возвращаем, чтобы фильм не прыгнул
+    const v = fz.verify; fz.verify = null;
+    if (Math.abs(y - v.want) > 2) off = y - v.at * SH;
   }
-  return past ? hold.at : target;
+  let t = (y - off) / SH;
+  if (hold) {
+    const past = hold.dir > 0 ? t > hold.at : t < hold.at;
+    if (past) { off = y - hold.at * SH; t = hold.at; hold.reached = true; } // фильм стоит в точке, прокрутка едет дальше — копим сдвиг
+    if (!touching && now - fz.moved > 250) hold = null;                     // инерция затихла: точку отпускаем, сдвиг остаётся
+  } else if (off && !touching && !flying && now - fz.moved > 450) {        // всё замерло — тихо выравниваем прокрутку под фильм
+    const want = Math.max(0, Math.round(y - off));
+    fz.verify = { want, at: t };
+    off = 0;
+    window.scrollTo({ top: want, behavior: 'instant' });
+    t = want / SH;
+  }
+  return clamp(t, 0, TOTAL);
 }
-window.addEventListener('scrollend', () => { if (hold) hold.ended = true; }, { passive: true });
 let fl = [];
 const blockedFling = () => flying || peeking || document.querySelector('.modal:not([hidden]), .trick:not([hidden]), .mole:not([hidden]), .menu-sheet:not([hidden])');
 window.addEventListener('touchstart', (e) => {
-  if (hold) { // палец снова на экране, пока страница докручивалась: сразу ставим прокрутку в точку, где стоит фильм
-    if (hold.reached) window.scrollTo({ top: Math.round(hold.at * SH), behavior: 'instant' });
-    hold = null;
-  }
+  touching = true;
+  hold = null; // палец снова на экране: точку отпускаем, но прокрутку не трогаем — фильм пойдёт за пальцем от того места, где стоит
   fl = e.touches.length === 1 ? [[e.timeStamp, e.touches[0].clientX, e.touches[0].clientY]] : [];
 }, { passive: true });
 window.addEventListener('touchmove', (e) => {
@@ -1360,7 +1370,9 @@ window.addEventListener('touchmove', (e) => {
   fl.push([e.timeStamp, e.touches[0].clientX, e.touches[0].clientY]);
   while (fl.length > 2 && e.timeStamp - fl[0][0] > 100) fl.shift(); // скорость — по последним 0,1 с
 }, { passive: true });
+window.addEventListener('touchcancel', (e) => { if (!e.touches.length) touching = false; fl = []; }, { passive: true });
 window.addEventListener('touchend', (e) => {
+  if (!e.touches.length) touching = false;
   const pts = fl; fl = [];
   if (!STOPS_ON || pts.length < 2 || e.touches.length || blockedFling()) return;
   const a = pts[0], b = pts[pts.length - 1];
@@ -1373,11 +1385,16 @@ window.addEventListener('touchend', (e) => {
   const list = stopList();
   const at = dir > 0 ? list.find((v) => v > cur + 0.02) : [...list].reverse().find((v) => v < cur - 0.02);
   if (at === undefined) return;
-  const now = performance.now();
-  const h = (hold = { at, dir, t: now, moved: now, y: window.scrollY, reached: false, still: 0, ended: false });
-  // последний запас: если кадров не было совсем, через 6 с точку всё равно отпускаем — фильм не застрянет
-  setTimeout(() => { if (hold === h) holdTarget(performance.now(), clamp(window.scrollY / SH, 0, TOTAL), true); }, 6000);
+  hold = { at, dir, reached: false };
+  fz.moved = performance.now(); // инерция начинается сейчас — не отпускать точку раньше, чем страница поехала
 }, { passive: true });
+if (/[?&]fldbg/.test(location.search)) { // отладка остановок на телефоне: pavelbach.com/?stops&fldbg
+  const d = document.createElement('div'); let lastF = '';
+  d.style.cssText = 'position:fixed;left:6px;top:70px;z-index:9999;background:rgba(0,0,0,.78);color:#0f0;font:12px/1.35 monospace;padding:6px;pointer-events:none;white-space:pre';
+  document.body.appendChild(d);
+  window.addEventListener('touchend', () => { setTimeout(() => { lastF = hold ? `точка ${hold.at.toFixed(2)}` : 'без точки'; }, 0); }, { passive: true });
+  setInterval(() => { d.textContent = `фильм ${cur.toFixed(2)}  прокрутка ${(scrollY / SH).toFixed(2)}  сдвиг ${(off / SH).toFixed(2)}\nточка ${hold ? hold.at.toFixed(2) + (hold.reached ? ' дошёл' : '') : '-'}  палец ${touching ? 'на экране' : 'нет'}\nпоследний свайп: ${lastF}`; }, 100);
+}
 let sw0 = null;
 window.addEventListener('touchstart', (e) => { sw0 = e.touches.length === 1 && !e.target.closest(NO_SWIPE) ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
 window.addEventListener('touchend', (e) => {
@@ -1423,8 +1440,7 @@ function frame(now, snap) {
   const dt = clamp((now - last) / 1000, 0, 0.25); // при редких кадрах камера всё равно догоняет скролл за то же время
   last = now;
 
-  let target = clamp(window.scrollY / SH, 0, TOTAL);
-  if (hold) target = holdTarget(now, target); // резкий свайп: фильм не проезжает важную точку (см. «остановки» ниже)
+  const target = filmTarget(now); // обычно прокрутка / SH; после резкого свайпа — с остановкой в важной точке (см. «остановки»)
   if (!Number.isFinite(cur)) cur = target;
   cur += (target - cur) * (1 - Math.exp(-dt * (flying ? 20 : 7))); // инерция, как у тяжёлой камеры; при перемотке из меню — плотнее
   if (snap || Math.abs(target - cur) < 0.0004) cur = target;
@@ -1741,6 +1757,7 @@ whyModal.addEventListener('touchmove', holdScroll, { passive: false });
 function jumpToHash() {
   const m = location.hash.match(/^#at=(\w+):([\d.]+)/);
   if (!m || byId[m[1]] === undefined) return;
+  resetStops();
   const sc = SCENES[byId[m[1]]];
   const y = (sc.start + parseFloat(m[2]) * sc.len) * SH;
   window.scrollTo({ top: y, behavior: 'instant' });
