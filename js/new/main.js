@@ -917,7 +917,7 @@ function jumpTo(id, at = 0.5) { // сразу, без перемотки: для
   const y = (s.start + at * s.len) * SH;
   flash.animate([{ opacity: 0 }, { opacity: 1, offset: 0.45 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], { duration: 700, easing: 'ease-in-out' });
   setTimeout(() => {
-    window.scrollTo({ top: y, behavior: 'instant' });
+    window.scrollTo(0, y); // без «instant» в параметрах: его понимает не каждый Safari и падает с ошибкой
     cur = y / SH;
     const field = $('#bookForm input');
     if (id === 'booking' && field) field.focus({ preventScroll: true });
@@ -1307,7 +1307,7 @@ function layCue(now) {
     && !document.querySelector('.modal:not([hidden]), .trick:not([hidden]), .mole:not([hidden])');
   if (want !== cueOn) { cueOn = want; cueEl.classList.toggle('on', want); }
 }
-const step = (dir) => { window.scrollBy({ top: dir * 0.62 * vh, behavior: 'smooth' }); cueUntil = performance.now() + 2600; };
+const step = (dir) => { navUntil = performance.now() + 1200; window.scrollBy({ top: dir * 0.62 * vh, behavior: 'smooth' }); cueUntil = performance.now() + 2600; };
 
 // ── остановки при резком свайпе (14–15.12.2026, Павел: «многие листают не ведя пальцем, а резко смахивают — сайт проскакивает важное») ──
 // Ведёт пальцем — фильм идёт за пальцем, как раньше. Смахнул резко — телефон крутит страницу по инерции как обычно, но фильм дальше
@@ -1320,8 +1320,8 @@ const step = (dir) => { window.scrollBy({ top: dir * 0.62 * vh, behavior: 'smoot
 const FLING = 0.5;       // скорость отпускания пальца, px/мс, начиная с которой это «смахнул», а не «вёл»
 // пока Павел проверяет на своём телефоне — только по ссылке с ?stops (запоминается до конца визита); после «ок» включить для всех
 const STOPS_ON = (() => { try { if (/[?&]stops\b/.test(location.search)) sessionStorage.setItem('pb_stops', '1'); return !!sessionStorage.getItem('pb_stops'); } catch (e) { return /[?&]stops\b/.test(location.search); } })();
-let hold = null, stops = null, off = 0, touching = false;
-const fz = { y: -1, moved: 0, verify: null };
+let hold = null, stops = null, off = 0, lastTouch = 0, navUntil = 0;
+const fz = { y: -1, moved: 0, verify: null, hist: [], min: Infinity, sp: 0 };
 function stopList() { // точки в «экранах» фильма (как cur); считаются один раз — главы уже знают своё время для этого экрана
   if (stops) return stops;
   const s = [];
@@ -1336,7 +1336,15 @@ function stopList() { // точки в «экранах» фильма (как c
   stops = s.filter((v, k) => k === 0 || v - s[k - 1] > 0.15);
   return stops;
 }
-const resetStops = () => { hold = null; off = 0; fz.verify = null; }; // переход из меню, по ссылке и т. п.: фильм снова равен прокрутке
+// переход из меню, по ссылке, стрелками и т. п.: фильм снова равен прокрутке, и пару секунд её разгон — не «свайп»
+const resetStops = () => { hold = null; off = 0; fz.verify = null; navUntil = performance.now() + 1800; };
+function flick(dir, now) { // смахнули: держим фильм в следующей важной точке по ходу
+  const from = hold && hold.dir === dir && hold.reached ? hold.at : cur; // уже стоим в точке — к следующей за ней
+  const list = stopList();
+  const at = dir > 0 ? list.find((v) => v > from + 0.02) : [...list].reverse().find((v) => v < from - 0.02);
+  hold = at === undefined ? null : { at, dir, reached: false, pinned: 0 };
+  fz.moved = now; fz.min = Infinity;
+}
 function filmTarget(now) { // где должен быть фильм (в «экранах»); вызывается из frame()
   const y = window.scrollY;
   if (y !== fz.y) { fz.y = y; fz.moved = now; }
@@ -1344,16 +1352,32 @@ function filmTarget(now) { // где должен быть фильм (в «эк
     const v = fz.verify; fz.verify = null;
     if (Math.abs(y - v.want) > 2) off = y - v.at * SH;
   }
+  // скорость прокрутки за последние ~0,1 с (px/мс)
+  fz.hist.push([now, y]);
+  while (fz.hist.length > 2 && now - fz.hist[1][0] > 110) fz.hist.shift();
+  const h0 = fz.hist[0], v = now - h0[0] > 30 ? (y - h0[1]) / (now - h0[0]) : 0, sp = Math.abs(v);
+  fz.sp = v;
+  // iPhone не отдаёт сайту касание, которым ловят страницу, пока она едет по инерции, — новый свайп видно только по прокрутке:
+  // она снова резко разгоняется. Тогда — к следующей точке. (Где касания приходят, их ведут обработчики ниже.)
+  if (STOPS_ON && lastTouch && !flying && !peeking && now > navUntil && now - lastTouch > 250) {
+    if (sp < fz.min) fz.min = sp;
+    if (sp > FLING && sp > fz.min * 1.25 + 0.35) flick(Math.sign(v), now);
+  } else fz.min = sp;
   let t = (y - off) / SH;
   if (hold) {
     const past = hold.dir > 0 ? t > hold.at : t < hold.at;
-    if (past) { off = y - hold.at * SH; t = hold.at; hold.reached = true; } // фильм стоит в точке, прокрутка едет дальше — копим сдвиг
-    if (!touching && now - fz.moved > 250) hold = null;                     // инерция затихла: точку отпускаем, сдвиг остаётся
-  } else if (off && !touching && !flying && now - fz.moved > 450) {        // всё замерло — тихо выравниваем прокрутку под фильм
+    if (past) { // фильм стоит в точке, прокрутка едет дальше — копим сдвиг
+      off = y - hold.at * SH; t = hold.at; hold.reached = true;
+      if (!hold.pinned) hold.pinned = now;
+      if (now - hold.pinned > 4500 && sp > 0.2) flick(hold.dir, now); // страховка: дольше 4,5 с в точке при едущей прокрутке не держим (сильная инерция iPhone — до ~3 с)
+    }
+    if (hold && now - fz.moved > 250) hold = null; // инерция затихла: точку отпускаем, сдвиг остаётся — дальше фильм идёт за пальцем
+  } else if (off && !flying && now - lastTouch > 700 && now - fz.moved > 450) { // всё замерло — тихо выравниваем прокрутку под фильм
     const want = Math.max(0, Math.round(y - off));
     fz.verify = { want, at: t };
     off = 0;
-    window.scrollTo({ top: want, behavior: 'instant' });
+    navUntil = now + 300; // наш скачок прокрутки — не «свайп»
+    try { window.scrollTo(0, want); } catch (e) { /* не вышло — сдвиг вернёт проверка в следующем кадре */ }
     t = want / SH;
   }
   return clamp(t, 0, TOTAL);
@@ -1361,39 +1385,33 @@ function filmTarget(now) { // где должен быть фильм (в «эк
 let fl = [];
 const blockedFling = () => flying || peeking || document.querySelector('.modal:not([hidden]), .trick:not([hidden]), .mole:not([hidden]), .menu-sheet:not([hidden])');
 window.addEventListener('touchstart', (e) => {
-  touching = true;
+  lastTouch = performance.now();
   hold = null; // палец снова на экране: точку отпускаем, но прокрутку не трогаем — фильм пойдёт за пальцем от того места, где стоит
   fl = e.touches.length === 1 ? [[e.timeStamp, e.touches[0].clientX, e.touches[0].clientY]] : [];
 }, { passive: true });
 window.addEventListener('touchmove', (e) => {
+  lastTouch = performance.now();
   if (!fl.length || e.touches.length !== 1) { fl = []; return; }
   fl.push([e.timeStamp, e.touches[0].clientX, e.touches[0].clientY]);
   while (fl.length > 2 && e.timeStamp - fl[0][0] > 100) fl.shift(); // скорость — по последним 0,1 с
 }, { passive: true });
-window.addEventListener('touchcancel', (e) => { if (!e.touches.length) touching = false; fl = []; }, { passive: true });
+window.addEventListener('touchcancel', () => { lastTouch = performance.now(); fl = []; }, { passive: true });
 window.addEventListener('touchend', (e) => {
-  if (!e.touches.length) touching = false;
+  lastTouch = performance.now();
   const pts = fl; fl = [];
   if (!STOPS_ON || pts.length < 2 || e.touches.length || blockedFling()) return;
   const a = pts[0], b = pts[pts.length - 1];
   if (e.timeStamp - b[0] > 60) return;                       // палец остановился перед тем, как оторваться, — это «вёл», инерции нет
   const dt = Math.max(1, b[0] - a[0]), vy = (b[2] - a[2]) / dt, vx = (b[1] - a[1]) / dt;
   if (Math.abs(vy) < FLING || Math.abs(vx) > Math.abs(vy)) return; // медленно или вбок (вбок листают карты отзывов)
-  const dir = vy < 0 ? 1 : -1;                                // палец вверх — фильм вперёд
-  // от того, что человек сейчас видит (cur — камера отстаёт от пальца), а не от того, куда палец уже утащил прокрутку:
-  // на обложке регалии стоят тесно, и пока палец на экране, он успевает протащить прокрутку мимо соседней
-  const list = stopList();
-  const at = dir > 0 ? list.find((v) => v > cur + 0.02) : [...list].reverse().find((v) => v < cur - 0.02);
-  if (at === undefined) return;
-  hold = { at, dir, reached: false };
-  fz.moved = performance.now(); // инерция начинается сейчас — не отпускать точку раньше, чем страница поехала
+  // следующая точка — от того, что человек сейчас видит (cur: камера отстаёт от пальца), а не от того, куда палец уже утащил прокрутку
+  flick(vy < 0 ? 1 : -1, performance.now());                // палец вверх — фильм вперёд
 }, { passive: true });
 if (/[?&]fldbg/.test(location.search)) { // отладка остановок на телефоне: pavelbach.com/?stops&fldbg
-  const d = document.createElement('div'); let lastF = '';
+  const d = document.createElement('div');
   d.style.cssText = 'position:fixed;left:6px;top:70px;z-index:9999;background:rgba(0,0,0,.78);color:#0f0;font:12px/1.35 monospace;padding:6px;pointer-events:none;white-space:pre';
   document.body.appendChild(d);
-  window.addEventListener('touchend', () => { setTimeout(() => { lastF = hold ? `точка ${hold.at.toFixed(2)}` : 'без точки'; }, 0); }, { passive: true });
-  setInterval(() => { d.textContent = `фильм ${cur.toFixed(2)}  прокрутка ${(scrollY / SH).toFixed(2)}  сдвиг ${(off / SH).toFixed(2)}\nточка ${hold ? hold.at.toFixed(2) + (hold.reached ? ' дошёл' : '') : '-'}  палец ${touching ? 'на экране' : 'нет'}\nпоследний свайп: ${lastF}`; }, 100);
+  setInterval(() => { d.textContent = `фильм ${cur.toFixed(2)}  прокрутка ${(scrollY / SH).toFixed(2)}  сдвиг ${(off / SH).toFixed(2)}\nточка ${hold ? hold.at.toFixed(2) + (hold.reached ? ' дошёл' : '') : '-'}  скорость ${fz.sp.toFixed(2)}\nкасание ${lastTouch ? Math.round(performance.now() - lastTouch) + ' мс назад' : 'не было'}${frameErr ? '\nОШИБКА В КАДРЕ' : ''}`; }, 100);
 }
 let sw0 = null;
 window.addEventListener('touchstart', (e) => { sw0 = e.touches.length === 1 && !e.target.closest(NO_SWIPE) ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
@@ -1686,9 +1704,13 @@ function frame(now, snap) {
   const rl = (cur - rs.start) / rs.len;
   layDeck(clamp(rl), smooth(rl / 0.06) * (1 - smooth((rl - 0.94) / 0.06)));
 }
-function tick(now) { frame(now); requestAnimationFrame(tick); }
+// 15.12.2026: ошибка в одном кадре раньше останавливала цикл насовсем — фильм замирал, а страница под ним уезжала до «вопросов внизу».
+// Теперь кадр с ошибкой просто пропускается (ошибка один раз пишется в консоль), следующий идёт как обычно.
+let frameErr = false;
+function safeFrame(now, snap) { try { frame(now, snap); } catch (e) { if (!frameErr) { frameErr = true; console.error('[кадр]', e); } } }
+function tick(now) { safeFrame(now); requestAnimationFrame(tick); }
 // Если вкладка в фоне и кадры не идут, картинку всё равно обновляем по самому скроллу.
-window.addEventListener('scroll', () => { if (performance.now() - last > 120) frame(performance.now(), true); }, { passive: true });
+window.addEventListener('scroll', () => { if (performance.now() - last > 120) safeFrame(performance.now(), true); }, { passive: true });
 
 // ── видео целиком: кнопки «смотреть» и экраны телевизоров ──
 const modal = $('#tvModal'), tvTitle = $('#tvTitle'), screen = $('#modalScreen');
@@ -1760,7 +1782,7 @@ function jumpToHash() {
   resetStops();
   const sc = SCENES[byId[m[1]]];
   const y = (sc.start + parseFloat(m[2]) * sc.len) * SH;
-  window.scrollTo({ top: y, behavior: 'instant' });
+  window.scrollTo(0, y); // без «instant» в параметрах: его понимает не каждый Safari и падает с ошибкой
   cur = y / SH;
 }
 jumpToHash();
