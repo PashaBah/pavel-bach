@@ -1318,8 +1318,9 @@ const step = (dir) => { stopAuto(); navUntil = performance.now() + 1200; window.
 // фильм просто помнит сдвиг (off: на сколько прокрутка ушла дальше фильма), и дальше палец двигает фильм от точки. Выравниваем
 // прокрутку (scrollTo) только когда всё замерло: пальца нет, страница стоит. Фильм при этом не двигается — выравнивания не видно.
 const FLING = 0.5;       // скорость отпускания пальца, px/мс, начиная с которой это «смахнул», а не «вёл»
-// пока Павел проверяет на своём телефоне — только по ссылке с ?stops (запоминается до конца визита); после «ок» включить для всех
-const STOPS_ON = (() => { try { if (/[?&]stops\b/.test(location.search)) sessionStorage.setItem('pb_stops', '1'); return !!sessionStorage.getItem('pb_stops'); } catch (e) { return /[?&]stops\b/.test(location.search); } })();
+// 17.12.2026: Павел проверил по ссылке с ?stops — включено для всех, на английской и русской странице.
+// Для сравнения со старым поведением (просто прокрутка, ролики только перематываются) — ссылка с ?nostops.
+const STOPS_ON = !/[?&]nostops\b/.test(location.search);
 let hold = null, stops = null, off = 0, lastTouch = 0, navUntil = 0;
 const fz = { y: -1, moved: 0, verify: null, hist: [], min: Infinity, sp: 0 };
 function stopList() { // точки в «экранах» фильма (как cur); считаются один раз — главы уже знают своё время для этого экрана
@@ -1353,7 +1354,9 @@ function flick(dir, now, base = cur) { // смахнули: держим фил�
     if (z) { hold = null; startSkip(z, now); fz.min = Infinity; return; }
   }
   if (auto) stopAuto();
-  const from = hold && hold.dir === dir && hold.reached ? hold.at : cur; // уже стоим в точке — к следующей за ней
+  // уже стоим в точке — к следующей за ней. Иначе — от места, где палец коснулся: если палец за время свайпа уже протащил фильм
+  // через точку (начало главы), приземляемся на неё, а не на следующую
+  const from = hold && hold.dir === dir && hold.reached ? hold.at : dir > 0 ? Math.min(cur, base) : Math.max(cur, base);
   const list = stopList();
   const at = dir > 0 ? list.find((v) => v > from + 0.02) : [...list].reverse().find((v) => v < from - 0.02);
   hold = at === undefined ? null : { at, dir, reached: false, pinned: 0 };
@@ -1361,7 +1364,12 @@ function flick(dir, now, base = cur) { // смахнули: держим фил�
 }
 function filmTarget(now) { // где должен быть фильм (в «экранах»); вызывается из frame()
   const y = window.scrollY;
-  if (y !== fz.y) { fz.y = y; fz.moved = now; }
+  if (y !== fz.y) {
+    // фильм впереди прокрутки (ролик сыграл сам), а страницу везут вверх одним движением (колесо, тап по краю экрана на iPhone):
+    // сдвиг тает пропорционально, чтобы у самого верха была обложка, а не регалии
+    if (off < 0 && !auto && y < fz.y && fz.y > 0) off *= Math.max(0, y) / fz.y;
+    fz.y = y; fz.moved = now;
+  }
   if (fz.verify) { // прокрутку выровняли: если браузер не послушался, сдвиг возвращаем, чтобы фильм не прыгнул
     const v = fz.verify; fz.verify = null;
     if (Math.abs(y - v.want) > 2) off = y - v.at * SH;
@@ -1375,7 +1383,7 @@ function filmTarget(now) { // где должен быть фильм (в «эк
   // она снова резко разгоняется. Тогда — к следующей точке. (Где касания приходят, их ведут обработчики ниже.)
   if (STOPS_ON && lastTouch && !flying && !peeking && now > navUntil && now - lastTouch > 250) {
     if (sp < fz.min) fz.min = sp;
-    if (sp > FLING && sp > fz.min * 1.25 + 0.35 && now - (fz.flickAt || 0) > 450) flick(Math.sign(v), now);
+    if (sp > FLING && sp > fz.min * 1.25 + 0.35 && now - (fz.flickAt || 0) > 150) flick(Math.sign(v), now); // 150 мс: один разгон — один свайп
   } else fz.min = sp;
   if (auto) {
     const r = autoStep(now, y);
@@ -1487,7 +1495,7 @@ function stopAuto() {
   auto = null; autoSnap = false;
 }
 function autoStep(now, y) { // следующий шаг «живого» ролика; null — ролик остановлен, фильм снова за прокруткой
-  const A = auto, z = A.z, dt = clamp(now - A.last, 0, 100) / 1000;
+  const A = auto, z = A.z, dt = clamp(now - A.last, 0, 250) / 1000; // по часам, а не по кадрам: на медленном телефоне влёт не тянется дольше
   A.last = now;
   // прокрутка сдвинулась: после свайпа это его инерция (её гасим), а без касания — колесо мыши или клавиши: ролик уступает
   if (y !== A.y) {
